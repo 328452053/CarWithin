@@ -189,6 +189,8 @@ class MainActivity : ComponentActivity() {
     private var honorAdapterNeedsHost by mutableStateOf(false)
     private val navigationPreferences by lazy { getSharedPreferences("android_navigation", MODE_PRIVATE) }
     private var fullAmapEnabled by mutableStateOf(false)
+    private var amapFeedback by mutableStateOf<String?>(null)
+    private var amapRequest = 0
     private var unrestricted by mutableStateOf(true)
     private var immersiveFullscreen by mutableStateOf(false)
     private var cutoutModeBeforeImmersive: Int? = null
@@ -400,6 +402,8 @@ class MainActivity : ComponentActivity() {
 
     private fun launchLocalCarLife(service: ProjectionService) {
         val host = selectedHost
+        amapRequest++
+        amapFeedback = null
         if (!service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) return
         service.setFullAmapPending(fullAmapEnabled)
         if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
@@ -519,8 +523,9 @@ class MainActivity : ComponentActivity() {
             if (resumed && state.pictureReady && state.fullAmapPending && service != null) {
                 // The car host can still bring its default navigation to the front after the first video frame.
                 delay(2_500)
-                service.setFullAmapPending(false)
+                // Clearing the effect key before the display retries finish cancels this coroutine.
                 openFullAmap(service, state.width, state.height)
+                service.setFullAmapPending(false)
             }
         }
         LaunchedEffect(service, resumed, state.pendingCarLifeStart, state.connected) {
@@ -1011,6 +1016,8 @@ class MainActivity : ComponentActivity() {
                                         Group("导航") {
                                             Setting(Icons.AutoMirrored.Outlined.ArrowForward, Blue, "高德完整地图", trailing = {
                                                 Switch(fullAmapEnabled, onCheckedChange = { enabled ->
+                                                    amapRequest++
+                                                    amapFeedback = null
                                                     fullAmapEnabled = enabled
                                                     if (!enabled) projection?.setFullAmapPending(false)
                                                     navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
@@ -1033,7 +1040,7 @@ class MainActivity : ComponentActivity() {
                                                     Setting(Icons.Outlined.Build, Blue, "画布分辨率", resValue,
                                                         enabled = idle, selector = true) { resolutionExpanded = true }
                                                     DropdownMenu(resolutionExpanded, { resolutionExpanded = false }) {
-                                                        CarLifeResolutionMode.entries.forEach { mode ->
+                                                        CarLifeResolutionMode.entries.filter { it.availableFor(state.model) }.forEach { mode ->
                                                             val size = service?.resolvedCanvasFor(mode, state.model)
                                                             val label = when (mode) {
                                                                 CarLifeResolutionMode.PHONE_PROPORTIONAL,
@@ -1351,11 +1358,17 @@ class MainActivity : ComponentActivity() {
                 if (fullAmapEnabled && state.carLifeRunning) {
                     // The car host may bring its own desktop back; this returns to the phone map without ending guidance.
                     FilledTonalButton(
-                        onClick = { lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) } },
+                        onClick = {
+                            service.setFullAmapPending(false)
+                            lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) }
+                        },
                         enabled = state.pictureReady,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(15.dp),
                     ) { Text("在车机画面打开高德完整地图") }
+                    amapFeedback?.let { message ->
+                        Text(message, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
                     if (selectedHost == LocalCarLifeHost.XIAOMI) {
                         Text("若导航无语音或没有退出键，请在 CarWith 中将其他地图排在高德前面。无法打开时，先在手机上启动一次高德再试。",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -2303,20 +2316,34 @@ class MainActivity : ComponentActivity() {
 
     private suspend fun openFullAmap(service: ProjectionService, width: Int, height: Int, resumeExisting: Boolean = false) {
         if (Build.VERSION.SDK_INT < 29 || !fullAmapEnabled) return
+        val request = ++amapRequest
+        fun feedback(message: String) {
+            if (request != amapRequest) return
+            amapFeedback = message
+            service.record(message)
+        }
+        amapFeedback = "正在查找车机显示屏…"
         val amap = if (resumeExisting || selectedHost == LocalCarLifeHost.XIAOMI) {
             // The regular launcher brings the map task forward without ending current guidance.
             packageManager.getLaunchIntentForPackage("com.autonavi.minimap")
-                ?.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED) ?: return
+                ?.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         } else {
             Intent(Intent.ACTION_VIEW, Uri.parse("androidamap://rootmap?sourceApplication=CarWithin"))
                 .setPackage("com.autonavi.minimap").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        if (amap.resolveActivity(packageManager) == null) return
+        if (amap == null || amap.resolveActivity(packageManager) == null) {
+            feedback("未找到可启动的高德地图，请先在手机上安装并打开一次。")
+            return
+        }
         val displays = getSystemService(DisplayManager::class.java)
         val tasks = getSystemService(ActivityManager::class.java)
         var reason = ""
         repeat(8) {
-            if (!fullAmapEnabled || !service.state.value.pictureReady) return
+            if (request != amapRequest || !fullAmapEnabled) return
+            if (!service.state.value.pictureReady) {
+                amapFeedback = null
+                return
+            }
             val screens = displays.displays.mapNotNull { display ->
                 runCatching {
                     val mode = display.mode
@@ -2328,22 +2355,22 @@ class MainActivity : ComponentActivity() {
             val id = match.id
             if (id != null) {
                 if (!runCatching { tasks.isActivityStartAllowedOnDisplay(this, id, amap) }.getOrDefault(false)) {
-                    service.record("已识别车机显示屏，但系统不允许在此屏幕启动高德")
+                    feedback("已识别车机显示屏，但系统不允许在此屏幕启动高德。可继续使用 CarLife 自带导航。")
                     return
                 }
                 val opened = runCatching {
                     startActivity(amap, ActivityOptions.makeBasic().setLaunchDisplayId(id).toBundle())
                 }.isSuccess
-                service.record(when {
+                feedback(when {
                     !opened -> "已识别车机显示屏，但高德启动失败"
-                    resumeExisting -> "已在车机画面打开高德手机版"
-                    else -> "已打开高德手机版 · 搜索目的地后选骑行 → 电动车，或摩托车"
+                    resumeExisting -> "已向车机显示屏发送高德启动请求"
+                    else -> "已请求打开高德手机版 · 搜索目的地后选骑行 → 电动车，或摩托车"
                 })
                 return
             }
             delay(250)
         }
-        service.record("无法在车机画面打开高德 · $reason")
+        feedback("无法在车机画面打开高德 · $reason。可继续使用 CarLife 自带导航。")
     }
 
     /** HyperOS freezes apps a few seconds after screen off unless their battery policy is unrestricted. */

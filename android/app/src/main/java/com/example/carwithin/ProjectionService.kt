@@ -36,6 +36,7 @@ internal enum class CarLifeResolutionMode(val title: String, val note: String) {
     HD_900("1600×900", "16:9 超清"),
     HD_720("1280×720", "16:9 偏大字"),
     SD_480("848×480", "原版小屏大字"),
+    MTX_NATIVE("仪表原生 448×736", "实验 · 减少缩放，部分车联组件可能不支持"),
 }
 
 private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL
@@ -43,6 +44,16 @@ private val DEFAULT_CARLIFE_RESOLUTION_MODE = CarLifeResolutionMode.INSTRUMENT_P
 internal fun defaultCarLifeResolutionMode(model: InstrumentModel): CarLifeResolutionMode =
     if (model == InstrumentModel.CFMOTO_800MTX) CarLifeResolutionMode.INSTRUMENT_SMOOTH
     else DEFAULT_CARLIFE_RESOLUTION_MODE
+
+internal fun resolutionPreference(model: InstrumentModel) =
+    if (model == InstrumentModel.CFMOTO_800MTX) "carlife_resolution_mode_800mtx" else "carlife_resolution_mode"
+
+internal fun CarLifeResolutionMode.availableFor(model: InstrumentModel) =
+    this != CarLifeResolutionMode.MTX_NATIVE || model == InstrumentModel.CFMOTO_800MTX
+
+internal fun savedResolution(model: InstrumentModel, saved: String?) =
+    CarLifeResolutionMode.entries.firstOrNull { it.name == saved && it.availableFor(model) }
+        ?: defaultCarLifeResolutionMode(model)
 
 internal fun proportionalCanvasSize(
     sourceWidth: Int,
@@ -86,6 +97,7 @@ internal fun resolveCarLifeCanvas(
         if (profile != null) proportionalCanvasSize(profile.width(), profile.height(), forceLandscape = false)
         else proportionalCanvasSize(phoneWidth, phoneHeight, forceLandscape = true)
     }
+    CarLifeResolutionMode.MTX_NATIVE -> 448 to 736
     CarLifeResolutionMode.HD_1080 -> 1920 to 1080
     CarLifeResolutionMode.HD_900 -> 1600 to 900
     CarLifeResolutionMode.HD_720 -> 1280 to 720
@@ -341,9 +353,12 @@ class ProjectionService : Service() {
             else InstrumentModel.entries.find { it.name == savedName }
         val initialProfile = profiles().firstOrNull { it.id == settings.getString("selected_preset",null) }
         val initialModel = savedModel?.takeUnless { it == InstrumentModel.IMPORTED && initialProfile == null } ?: state.value.model
-        val savedResKey = settings.getString("carlife_resolution_mode", null)
-        val savedResMode = CarLifeResolutionMode.entries.find { it.name == savedResKey }
-            ?: defaultCarLifeResolutionMode(initialModel)
+        // Preserve the old choice on upgrade only if the portrait bike was already selected.
+        val key = resolutionPreference(initialModel)
+        if (initialModel == InstrumentModel.CFMOTO_800MTX && !settings.contains(key)) {
+            settings.getString("carlife_resolution_mode", null)?.let { settings.edit().putString(key, it).apply() }
+        }
+        val savedResMode = savedResolution(initialModel, settings.getString(key, null))
         val (phoneW, phoneH) = phoneScreenSize()
         val (canvasW, canvasH) = resolveCarLifeCanvas(savedResMode, initialModel, phoneW, phoneH)
         mutableState.update {
@@ -597,9 +612,10 @@ class ProjectionService : Service() {
         autoBlocked = false
         if (state.value.model.usesEasyConnBle) easyConnBleScanner.stop()
         if (state.value.model.usesThinkerRide) thinkerRideScanner.stop()
-        val mode = if (settings.getString("carlife_resolution_mode", null) == null) {
-            defaultCarLifeResolutionMode(model)
-        } else state.value.resolutionMode
+        val mode = savedResolution(model, settings.getString(resolutionPreference(model), null))
+        if (model == InstrumentModel.CFMOTO_800MTX) {
+            settings.edit().putString(resolutionPreference(model), mode.name).apply()
+        }
         val (canvasW, canvasH) = resolvedCanvasFor(mode, model)
         mutableState.update {
             it.copy(model = model, imported = imported, resolutionMode = mode, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH,
@@ -906,13 +922,13 @@ class ProjectionService : Service() {
     }
 
     internal fun selectResolutionMode(mode: CarLifeResolutionMode) {
-        if (source != null || output != null) return
+        if (source != null || output != null || !mode.availableFor(state.value.model)) return
         val (phoneW, phoneH) = phoneScreenSize()
         val (canvasW, canvasH) = resolveCarLifeCanvas(mode, state.value.model, phoneW, phoneH)
         mutableState.update {
             it.copy(resolutionMode = mode, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH)
         }
-        settings.edit().putString("carlife_resolution_mode", mode.name).apply()
+        settings.edit().putString(resolutionPreference(state.value.model), mode.name).apply()
     }
 
     internal fun resolvedCanvasFor(mode: CarLifeResolutionMode, model: InstrumentModel = state.value.model): Pair<Int, Int> {

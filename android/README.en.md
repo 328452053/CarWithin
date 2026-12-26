@@ -16,6 +16,9 @@ These changes are available in the development source and are not included in th
 - On the Voge SR250GT 2nd Gen Pro 7-inch preset, stop projection and open Settings → Display area to reserve space for dashboard icons at the left and bottom. Adjust the margins or restore defaults as needed. Vehicle warnings remain visible.
 - AMap now recognizes the standalone Baidu CarLife+ presentation display when Android makes it accessible. Check diagnostics for display visibility and app launch restrictions.
 
+- The CFMOTO 800MT-X remembers its own canvas size. Stop projection to try the native 448×736 portrait option under Settings → Navigation → Canvas resolution. Switch back to the default 672×1104 Smooth option if the host rejects the size or text is difficult to read.
+- When full AMap is enabled, the home screen shows progress and explains why the map could not launch on the dashboard display.
+
 ## Android 1.3.0
 
 Stop projection and open Settings → Vehicle presets. Import a file or GitHub link, scan a QR code or select an image. Check the source before saving. Select the dashboard hotspot and follow the password hint if provided. Confirm the network in Android. Open Diagnostics to copy recent messages or export retained logs. Review device details before sharing.
