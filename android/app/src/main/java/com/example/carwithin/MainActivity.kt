@@ -543,9 +543,32 @@ class MainActivity : ComponentActivity() {
             }
             checking = true
             lifecycleScope.launch {
+                var notice: UpdateResult? = null
+                var listing: SharedApk? = null
+                fun showMirror(apk: SharedApk) {
+                    val live = projection?.state?.value ?: return
+                    if (live.carLifeRunning || live.outputRunning || live.connecting ||
+                        releaseDetails != null || result != null || !resumed) return
+                    val newer = apk.build > BuildConfig.VERSION_CODE
+                    if (!manual && (page != Page.HOME || !newer ||
+                            AndroidUpdates.isIgnored(this@MainActivity, apk.build))) return
+                    notice = UpdateResult(
+                        if (newer) "夸克目录有更高版本" else "夸克备用目录",
+                        "当前安装 " + BuildConfig.VERSION_NAME + "（" + BuildConfig.VERSION_CODE + "）" +
+                            "\n夸克目录 " + apk.version + "（" + apk.build + "）" +
+                            "\n\n仅核对了网盘目录中的版本信息，未校验安装包。下载可能需要登录夸克。",
+                        quark = true, automaticBuild = if (manual) null else apk.build,
+                    )
+                    result = notice
+                }
                 try {
-                    val update = AndroidUpdates.inspect()
+                    val update = checkWithMirror { apk ->
+                        listing = apk
+                        if (manual) showMirror(apk)
+                    }
                     AndroidUpdates.markChecked(this@MainActivity)
+                    if (notice != null && result !== notice) return@launch
+                    if (notice != null) result = null
                     val current = projection?.state?.value
                     val stillIdle = current != null && !current.carLifeRunning && !current.outputRunning && !current.connecting
                     if (manual || (resumed && stillIdle && page == Page.HOME &&
@@ -562,7 +585,14 @@ class MainActivity : ComponentActivity() {
                     throw cancelled
                 } catch (failure: Exception) {
                     AndroidUpdates.markChecked(this@MainActivity, failed = true)
-                    if (manual) result = UpdateResult("检查更新失败", failure.message ?: "请稍后重试")
+                    if (failure is java.io.IOException) {
+                        if (notice == null) listing?.let(::showMirror)
+                        if (manual && notice == null && result == null) result = UpdateResult(
+                            "检查更新失败", "暂时无法读取版本信息，可前往夸克手动查看安卓安装包。", quark = true
+                        )
+                    } else if (manual && (notice == null || result === notice)) {
+                        result = UpdateResult("检查更新失败", failure.message ?: "请稍后重试")
+                    }
                 } finally {
                     checking = false
                 }
@@ -1148,7 +1178,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                     Group("连接日志") {
-                                        LogActions(service, state.logs)
+                                        LogActions(service, state)
                                         if (state.logs.isEmpty()) Text("暂无日志", Modifier.padding(16.dp))
                                         else state.logs.forEach { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
                                             style = MaterialTheme.typography.bodySmall) }
@@ -1171,10 +1201,26 @@ class MainActivity : ComponentActivity() {
                     Column(Modifier.heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(detail.message)
+                        if (detail.quark && checking) Text("GitHub 仍在检查，成功后将显示正式版本详情。")
                     }
                 },
                 confirmButton = {
-                    TextButton(onClick = { result = null }) { Text("完成") }
+                    if (detail.quark) {
+                        TextButton(onClick = { result = null; open(QuarkListing.LINK) }) { Text("打开夸克网盘") }
+                    } else TextButton(onClick = { result = null }) { Text("完成") }
+                },
+                dismissButton = {
+                    if (detail.quark) {
+                        detail.automaticBuild?.let { build ->
+                            TextButton(onClick = { AndroidUpdates.ignore(this@MainActivity, build); result = null }) {
+                                Text("忽略此版本")
+                            }
+                        }
+                        TextButton(onClick = {
+                            if (detail.automaticBuild != null) AndroidUpdates.snooze(this@MainActivity)
+                            result = null
+                        }) { Text(if (detail.automaticBuild == null) "关闭" else "下次再说") }
+                    }
                 },
             )
         }
@@ -1230,6 +1276,8 @@ class MainActivity : ComponentActivity() {
     private data class UpdateResult(
         val title: String,
         val message: String,
+        val quark: Boolean = false,
+        val automaticBuild: Int? = null,
     )
 
     @Composable

@@ -9,6 +9,9 @@ CarWithin receives the system CarLife interface on the same Android phone and pr
 
 These changes are available in the development source and are not included in the published 1.3.0 APK.
 
+- Copy a summary from Settings → Diagnostics and experiments → Connection log to see the connection stage, handshake, first CarLife frame, dashboard response, frame submission and most recent media and navigation outputs. Check the dashboard itself to confirm the picture. Shared protocol errors no longer name an unrelated brand.
+- If GitHub takes more than five seconds, the app also checks the Android folder on Quark Drive while GitHub continues. A network failure starts the fallback immediately. Quark provides a version hint and an external download link that may require sign-in. In-app installation keeps its existing verification checks.
+
 - [2026 SYM Husky 150 (experimental)](https://github.com/xmz28/CarWithin/pull/401) uses an 800×352 canvas. Open the dashboard connection screen, read its QR code, join your SmartWF- hotspot in system Wi-Fi settings and confirm it in the app.
 - [Likemoto Gobi 250 (experimental)](https://github.com/xmz28/CarWithin/pull/405) requires P2P pairing on first use. Exit MotoFUN, open the dashboard connection screen, scan for your EASYCONN_5G- device in Output settings and connect before starting CarLife.
 - Swipe left from the middle of the right edge to open the [fullscreen menu](https://github.com/xmz28/CarWithin/pull/371). It offers exit, picture-in-picture on supported devices and stop controls.

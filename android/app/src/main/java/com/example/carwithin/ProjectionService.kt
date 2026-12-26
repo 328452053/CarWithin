@@ -124,6 +124,7 @@ internal data class ProjectionState(
     val outputStartedMs: Long = 0,
     val testFinished: Boolean = false,
     val outputFailure: String? = null,
+    val diagnostics: ProjectionDiagnostics = ProjectionDiagnostics(),
     val connected: Boolean = false,
     val connecting: Boolean = false,
     val carLifeRunning: Boolean = false,
@@ -384,7 +385,10 @@ class ProjectionService : Service() {
             override fun peers(peers: List<WifiP2pDevice>) = mutableState.update { it.copy(peers = peers) }
             override fun route(next: P2pController.Route?) {
                 if (apRoute || bypassApRoute || state.value.model.usesEasyConnBle || !state.value.model.isInstrument) return
-                if (next != route) stopOutput()
+                if (next != route) {
+                    if (output != null && !intentionallyDisconnected) reportProblem("仪表网络已变化")
+                    stopOutput()
+                }
                 if (route != null && next == null && !intentionallyDisconnected) autoBlocked = false
                 intentionallyDisconnected = false
                 route = next
@@ -430,7 +434,10 @@ class ProjectionService : Service() {
             },
             onRoute = { next ->
                 if (!bypassApRoute || state.value.model != InstrumentModel.IMPORTED) return@ProfileApController
-                if (next != route) stopOutput()
+                if (next != route) {
+                    if (output != null && !intentionallyDisconnected) reportProblem("仪表网络已变化")
+                    stopOutput()
+                }
                 route = next
                 apRoute = next != null
                 if (next == null) {
@@ -618,7 +625,7 @@ class ProjectionService : Service() {
         }
         val (canvasW, canvasH) = resolvedCanvasFor(mode, model)
         mutableState.update {
-            it.copy(model = model, imported = imported, resolutionMode = mode, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH,
+            it.copy(model = model, imported = imported, diagnostics = ProjectionDiagnostics(), resolutionMode = mode, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH,
                 peers = emptyList(), existingPeer = null, hotspot = null, connecting = false, connected = false,
                 lastReplyMs = 0, outputFailure = null, testFinished = false, connection = "仪表未连接", output = "投屏未开始")
         }
@@ -670,7 +677,10 @@ class ProjectionService : Service() {
             onLog = ::record,
             onRoute = { next ->
                 if (easyConnBleLink !== link) return@EasyConnBleLink
-                if (next != route) stopOutput()
+                if (next != route) {
+                    if (output != null && !intentionallyDisconnected) reportProblem("仪表网络已变化")
+                    stopOutput()
+                }
                 apRoute = false
                 route = next
                 mutableState.update {
@@ -972,6 +982,7 @@ class ProjectionService : Service() {
         mutableState.update { it.copy(pendingCarLifeStart = false) }
         wantedCanvas = null
         lastResize = -10000L
+        mutableState.update { it.copy(diagnostics = ProjectionDiagnostics(host)) }
         autoOutput = withInstrument && state.value.model.isInstrument
         promptedForInstrument = false
         val retryStarterRestart = host == LocalCarLifeHost.BAIDU_CARLIFE && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
@@ -1047,6 +1058,9 @@ class ProjectionService : Service() {
         val session = CarLifeSession(effectiveFps, size.first, size.second, audio, host, retryStarterRestart, recoverySize)
         source = session
         previous?.close()
+        if (previous != null) mutableState.update {
+            it.copy(diagnostics = it.diagnostics.copy(sourceSize = null, media = "未收到数据", navigation = "未收到数据"))
+        }
         session.attach(previewSurface)
         val hostLabel = host?.title ?: "车联组件"
         val connectTimeout = if (host == LocalCarLifeHost.VIVO_JOVI) 60_000L else 45_000L
@@ -1192,8 +1206,13 @@ class ProjectionService : Service() {
         else if (!state.value.outputRunning && profileAp.isActive) disconnect()
     }
 
+    private fun reportProblem(reason: String) {
+        mutableState.update { it.copy(diagnostics = it.diagnostics.copy(failure = it.diagnostics.failure ?: reason)) }
+    }
+
     private fun finishSource(session: CarLifeSession, message: String) {
         if (source !== session) return
+        if (message != "CarLife 已停止") reportProblem("CarLife 来源结束")
         source = null
         wantedCanvas = null
         resizeTask?.let { main.removeCallbacks(it) }
@@ -1277,6 +1296,11 @@ class ProjectionService : Service() {
                     }
                 }
             },
+            onProgress = { change ->
+                main.post {
+                    if (output === session) mutableState.update { it.copy(diagnostics = change(it.diagnostics)) }
+                }
+            },
             onStatus = { status ->
                 main.post {
                     if (output === session) mutableState.update { it.copy(output = status) }
@@ -1294,6 +1318,7 @@ class ProjectionService : Service() {
                 main.post {
                     if (output === session) {
                         val message = reason ?: failed ?: "仪表投屏会话已结束"
+                        reportProblem(outputProblem(message))
                         stopOutput(message)
                         if (profileAp.isActive) disconnect()
                         mutableState.update { it.copy(outputFailure = message) }
@@ -1308,7 +1333,7 @@ class ProjectionService : Service() {
                 main.post {
                     if (output === session) {
                         recovery.acknowledged(elapsed)
-                        mutableState.update { it.copy(lastReplyMs = elapsed) }
+                        mutableState.update { it.copy(lastReplyMs = elapsed, diagnostics = it.diagnostics.copy(replied = true)) }
                     }
                 }
             },
@@ -1349,6 +1374,7 @@ class ProjectionService : Service() {
                     val recover = !testPattern && autoOutput && activeSource != null &&
                         (sameRouteRetry || model == InstrumentModel.NINEBOT_FIVE || model == InstrumentModel.NINEBOT_SEVEN) &&
                         route == target
+                    reportProblem("仪表传输中断")
                     stopOutput(reason)
                     if (recover) {
                         val name = if (sameRouteRetry) model.title else "九号"
@@ -1371,6 +1397,13 @@ class ProjectionService : Service() {
         output = session
         if (!testPattern) source?.enableInstrument(true)
         mutableState.update { it.copy(
+            diagnostics = it.diagnostics.begin(when {
+                apRoute && model == InstrumentModel.ZONGSHEN_RC401 -> "手机热点"
+                easyConnBleLink != null -> "蓝牙配网"
+                apRoute || profileAp.isActive -> "仪表热点"
+                bypassApRoute -> "局域网"
+                else -> "Wi-Fi 直连"
+            }, testPattern),
             outputRunning = true, outputStartedMs = SystemClock.elapsedRealtime(), lastReplyMs = 0, testFinished = false,
             testPattern = testPattern, outputFailure = null,
             output = when {
@@ -1702,16 +1735,24 @@ class ProjectionService : Service() {
         private val physicalOutput: (() -> android.media.AudioDeviceInfo?)? =
             if (host == LocalCarLifeHost.VIVO_JOVI || host == LocalCarLifeHost.OPPO) ::carWithPhysicalOutput else null
         private val excludeFromCapture = xiaomi || physicalOutput != null
+        private fun reportAudio(nav: Boolean, status: String) = dispatch {
+            mutableState.update {
+                val d = it.diagnostics
+                it.copy(diagnostics = if (nav) d.copy(navigation = status) else d.copy(media = status))
+            }
+        }
+
         private val mediaAudio = CarLifeAudio(
             browserAudio,
             navigation = false,
+            report = { reportAudio(false, it) },
             excludeFromCapture = excludeFromCapture,
             physicalOutput = physicalOutput,
             phoneUsage = if (xiaomi) android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
                 else android.media.AudioAttributes.USAGE_MEDIA,
         )
         private val navigationAudio = CarLifeAudio(
-            null, navigation = true, excludeFromCapture = excludeFromCapture, physicalOutput = physicalOutput,
+            null, navigation = true, report = { reportAudio(true, it) }, excludeFromCapture = excludeFromCapture, physicalOutput = physicalOutput,
         )
 
         private val devices = object : android.media.AudioDeviceCallback() {
@@ -1802,7 +1843,7 @@ class ProjectionService : Service() {
                 if (key && sps != null && pps != null && !hasPicture) {
                     hasPicture = true
                     dispatch {
-                        mutableState.update { it.copy(pictureReady = true) }
+                        mutableState.update { it.copy(pictureReady = true, diagnostics = it.diagnostics.copy(sourceSize = "$width×$height")) }
                         canvasKey(host)?.let { key ->
                             val size = width.toString() + "x" + height
                             if (cachedInstrumentSize(size) != null && (size != "848x480" || rejectedCanvas == null)) {
@@ -1882,6 +1923,7 @@ class ProjectionService : Service() {
             val failed = instrumentDecoder
             dispatch {
                 if (failed !== instrumentDecoder) return@dispatch
+                reportProblem("仪表转码失败")
                 stopOutput("仪表转码失败 · " + message)
                 record(message)
             }
