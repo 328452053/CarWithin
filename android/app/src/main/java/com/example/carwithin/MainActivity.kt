@@ -523,8 +523,9 @@ class MainActivity : ComponentActivity() {
             if (resumed && state.pictureReady && state.fullAmapPending && service != null) {
                 // The car host can still bring its default navigation to the front after the first video frame.
                 delay(2_500)
-                service.setFullAmapPending(false)
+                // Clearing the effect key before the display retries finish cancels this coroutine.
                 openFullAmap(service, state.width, state.height)
+                service.setFullAmapPending(false)
             }
         }
         LaunchedEffect(service, resumed, state.pendingCarLifeStart, state.connected) {
@@ -1357,7 +1358,10 @@ class MainActivity : ComponentActivity() {
                 if (fullAmapEnabled && state.carLifeRunning) {
                     // The car host may bring its own desktop back; this returns to the phone map without ending guidance.
                     FilledTonalButton(
-                        onClick = { lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) } },
+                        onClick = {
+                            service.setFullAmapPending(false)
+                            lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) }
+                        },
                         enabled = state.pictureReady,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(15.dp),
