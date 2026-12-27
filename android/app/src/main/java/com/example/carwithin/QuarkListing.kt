@@ -9,7 +9,10 @@ import java.net.URLEncoder
 import javax.net.ssl.HttpsURLConnection
 
 /** An unverified listing is a link, never an installable AndroidUpdates.Update. */
-internal data class SharedApk(val version: String, val build: Int)
+internal data class SharedApk(val version: String, val build: Int) {
+    fun shouldNotify(installed: Int, ignored: Boolean) = build > installed && !ignored
+    fun matches(update: AndroidUpdates.Update) = version == update.version && build == update.build
+}
 
 internal object QuarkListing {
     private const val SHARE = "4672153beb39"
@@ -29,9 +32,9 @@ internal object QuarkListing {
         return SharedApk(version, build)
     }
 
-    suspend fun latest(): SharedApk = withContext(Dispatchers.IO) {
+    suspend fun latest(): SharedApk = updateIo { active ->
         inspect { path, body ->
-            ensureActive()
+            active()
             request(path, body)
         }
     }
@@ -89,6 +92,16 @@ internal object QuarkListing {
     }
 }
 
+// URLConnection can ignore interruption during DNS or reads. Let the caller stop waiting
+// immediately, interrupt the worker and check cancellation before every subsequent request.
+internal suspend fun <T> updateIo(block: (() -> Unit) -> T): T = suspendCancellableCoroutine { caller ->
+    val task = java.util.concurrent.FutureTask<Unit> {
+        caller.resumeWith(runCatching { block { caller.context.ensureActive() } })
+    }
+    caller.invokeOnCancellation { task.cancel(true) }
+    Dispatchers.IO.asExecutor().execute(task)
+}
+
 private suspend fun <T> attemptCheck(block: suspend () -> T): Result<T> = try {
     Result.success(block())
 } catch (e: CancellationException) {
@@ -102,11 +115,27 @@ internal suspend fun checkWithMirror(
     primary: suspend () -> AndroidUpdates.Update? = AndroidUpdates::inspect,
     mirror: suspend () -> SharedApk = QuarkListing::latest,
     waitMs: Long = 5000L,
+    totalMs: Long = 12_000L,
+    onFallback: () -> Unit = {},
     onListing: (SharedApk) -> Unit,
-): AndroidUpdates.Update? = coroutineScope {
+): AndroidUpdates.Update? {
+    val result = withTimeoutOrNull(totalMs) {
+        raceChecks(primary, mirror, waitMs, onFallback, onListing)
+    } ?: throw java.net.SocketTimeoutException("检查更新超时")
+    return result.getOrThrow()
+}
+
+private suspend fun raceChecks(
+    primary: suspend () -> AndroidUpdates.Update?,
+    mirror: suspend () -> SharedApk,
+    waitMs: Long,
+    onFallback: () -> Unit,
+    onListing: (SharedApk) -> Unit,
+): Result<AndroidUpdates.Update?> = coroutineScope {
     val github = async { attemptCheck(primary) }
     val early = withTimeoutOrNull(waitMs) { github.await() }
-    if (early != null && early.exceptionOrNull() !is IOException) return@coroutineScope early.getOrThrow()
+    if (early != null && early.exceptionOrNull() !is IOException) return@coroutineScope early
+    onFallback()
     val fallback = async { attemptCheck(mirror).getOrNull() }
     var offered = false
     val result = if (early != null) early else select {
@@ -121,5 +150,5 @@ internal suspend fun checkWithMirror(
     }
     if (!offered && result.exceptionOrNull() is IOException) fallback.await()?.let(onListing)
     else fallback.cancel()
-    result.getOrThrow()
+    result
 }

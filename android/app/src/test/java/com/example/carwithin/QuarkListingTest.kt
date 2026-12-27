@@ -93,6 +93,63 @@ class QuarkListingTest {
         assertTrue(cancelled)
     }
 
+    @Test fun stalledChecksStopAtOneDeadline() {
+        val stages = mutableListOf<String>()
+        assertThrows(java.net.SocketTimeoutException::class.java) {
+            runBlocking {
+                checkWithMirror({ awaitCancellation() }, { awaitCancellation() }, 10, 300,
+                    onFallback = { stages.add("fallback") }) { fail() }
+            }
+        }
+        assertEquals(listOf("fallback"), stages)
+    }
+
+    @Test fun listingSurvivesDeadlineAndWorkerDoesNotDelayRetry() {
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val shown = mutableListOf<Int>()
+        try {
+            assertThrows(java.net.SocketTimeoutException::class.java) {
+                runBlocking {
+                    withTimeout(3000) {
+                        checkWithMirror({
+                            updateIo { active ->
+                                while (gate.count != 0L) {
+                                    try { gate.await() } catch (_: InterruptedException) { /* simulate stuck DNS */ }
+                                }
+                                active()
+                                null
+                            }
+                        }, { SharedApk("1.4.0", 15) }, 10, 400) { shown.add(it.build) }
+                    }
+                }
+            }
+            runBlocking { assertNull(checkWithMirror({ null }, { error("unexpected") }) { fail() }) }
+            assertEquals(listOf(15), shown)
+        } finally { gate.countDown() }
+    }
+
+    @Test fun automaticListingRequiresNewerUnignoredBuild() {
+        val apk = SharedApk("1.4.0", 15)
+        assertTrue(apk.shouldNotify(14, false))
+        assertFalse(apk.shouldNotify(14, true))
+        assertFalse(apk.shouldNotify(15, false))
+        assertFalse(apk.shouldNotify(16, false))
+    }
+
+    @Test fun lateOfficialResultRetainsOnlyMatchingMirror() = runBlocking {
+        val release = AndroidUpdates.Release("android-v1.4.0","Android","","",null,true)
+        val update = AndroidUpdates.Update(release,"1.4.0",15,26,"","",1,"")
+        val gate = CompletableDeferred<Unit>()
+        val mirror = SharedApk("1.4.0", 15)
+        val official = withTimeout(3000) {
+            checkWithMirror({ gate.await(); update }, { mirror }, 10) { gate.complete(Unit) }
+        }
+        assertEquals(update, official)
+        assertTrue(mirror.matches(update))
+        assertFalse(mirror.copy(build = 16).matches(update))
+        assertFalse(mirror.copy(version = "1.4.1").matches(update))
+    }
+
     @Test fun failedMirrorDoesNotReplaceOriginalError() {
         val err = assertThrows(IOException::class.java) {
             runBlocking { checkWithMirror({throw IOException("primary")},{error("secondary")}) { fail() } }
