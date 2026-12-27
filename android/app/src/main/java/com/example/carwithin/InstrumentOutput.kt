@@ -107,13 +107,19 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     CFMOTO_800NK_STANDARD("春风 800NK 标准版 5 寸（实验）",
         StreamProfile.easyConn(800, 480, 30, 3500000, StreamProfile.Transport.CFMOTO_800NK_TCP)),
     ZONTES_703RR_HEARTBEAT("升仕 703RR 主动心跳（实验）",
-        StreamProfile.easyConn(1280, 720, 30, 3500000, StreamProfile.Transport.PXC_HEARTBEAT_TCP));
+        StreamProfile.easyConn(1280, 720, 30, 3500000, StreamProfile.Transport.PXC_HEARTBEAT_TCP)),
+    ZONTES_175V_2026("升仕 175V 2026 款（实验）",
+        StreamProfile.easyConn(800, 368, 30, 3500000, StreamProfile.Transport.ZONTES_175V_TCP)),
+    KOVE_650("凯越 650 ITY H.264（实验）", StreamProfile.kove650()),
+    KOVE_450RR_ERYA("凯越 450RR 曼岛Ⅱ Erya JPEG（实验）", StreamProfile.kove450Erya()),
+    KOVE_800X_TRAVEL_2024("凯越 800X 24 款旅行版（实验）", StreamProfile.kove24Travel(), byteCatBLE = true);
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
     val is703rr get() = this == ZONTES_703RR || this == ZONTES_703RR_HEARTBEAT
     val usesNamedAp get() = this == WUYANG_NWT150_COMPAT || profile?.isZeeho() == true || isShouqu || this == ZXMOTO_820R || (name.startsWith("CFMOTO_") && !preferGateway) || name.startsWith("HONDA_") || this == KYMCO_H150 || this == NIU_NX_PRO || apOnly || this == ZONGSHEN_RT150E || this == ZONGSHEN_RT250 || this == LIKEMOTO
-    val usesThinkerRide get() = profile?.transport() == StreamProfile.Transport.THINKERRIDE_TCP
+    val thinkerRideKey get() = if (this == KOVE_800X_TRAVEL_2024) "kove24" else "thinkerride"
+    val usesThinkerRide get() = profile?.thinkerRide() == true
     val usesEasyConnBle get() = profile?.easyConnBle() == true
     val is500rr get() = profile?.zxmoto500rr() == true
     val preferGateway get() = this == VOGE_250RR || profile?.legacyPxc() == true || is500rr || this == GAOKIN_STORR500 || this == VOGE_DS625X_2026
@@ -174,6 +180,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         ZXMOTO_820R -> name?.matches(Regex("(?i)(?:iteAP|ZXMOTO-[A-Za-z0-9-]+)")) == true
         HAOJUE_UFR150_VVL, QJ_SAI_600_RS, KOVE_800X_TRAVEL_2023 -> false
         IMPORTED -> !name.isNullOrBlank()
+        KOVE_650, KOVE_450RR_ERYA, KOVE_800X_TRAVEL_2024, ZONTES_175V_2026,
         BROWSER, WUYANG_NWT150_PRO_2025 -> false
         else -> DeviceCatalog.ninebotCandidate(name)
     }
@@ -304,6 +311,7 @@ internal class InstrumentOutput(
     thinkerRideBle: ThinkerRideBle? = null,
     onGeometry: (Int, Int) -> Unit,
     tracePxc: Boolean,
+    eryaPorts: EryaPorts?,
     onProgress: ((ProjectionDiagnostics) -> ProjectionDiagnostics) -> Unit,
     onStatus: (String) -> Unit,
     onLog: (String) -> Unit,
@@ -334,7 +342,10 @@ internal class InstrumentOutput(
         override fun transportLost(reason: String) = onTransportLost(reason)
     }, thinkerRideBle)
 
-    init { session.externalProfile(imported) }
+    init {
+        session.externalProfile(imported)
+        if (eryaPorts != null) session.eryaPorts(eryaPorts)
+    }
 
     fun run() = session.run()
     fun restorePage() = session.restorePage()

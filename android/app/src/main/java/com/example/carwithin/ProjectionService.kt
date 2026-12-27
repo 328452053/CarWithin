@@ -371,9 +371,7 @@ class ProjectionService : Service() {
                 browserSound = settings.getBoolean("browser_sound", false),
                 showAllP2pDevices = settings.getBoolean("show_all_p2p_devices", false),
                 vehicleLabel = settings.getString("vehicle_label", "").orEmpty(),
-                thinkerRideDevice = settings.getString("thinkerride_address", null)?.let { address ->
-                    ThinkerRideBle.Device(address, settings.getString("thinkerride_name", "ThinkerRide") ?: "ThinkerRide")
-                },
+                thinkerRideDevice = savedThinkerRide(initialModel),
                 easyConnBleDevice = settings.getString("easyconn_ble_address", null)?.let { address ->
                     EasyConnBleLink.Device(address, settings.getString("easyconn_ble_name", "EasyConn") ?: "EasyConn")
                 })
@@ -618,14 +616,14 @@ class ProjectionService : Service() {
         disconnect()
         autoBlocked = false
         if (state.value.model.usesEasyConnBle) easyConnBleScanner.stop()
-        if (state.value.model.usesThinkerRide) thinkerRideScanner.stop()
+        if (state.value.model.usesThinkerRide) thinkerRideScanner.clear()
         val mode = savedResolution(model, settings.getString(resolutionPreference(model), null))
         if (model == InstrumentModel.CFMOTO_800MTX) {
             settings.edit().putString(resolutionPreference(model), mode.name).apply()
         }
         val (canvasW, canvasH) = resolvedCanvasFor(mode, model)
         mutableState.update {
-            it.copy(model = model, imported = imported, diagnostics = ProjectionDiagnostics(), resolutionMode = mode, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH,
+            it.copy(model = model, imported = imported, thinkerRideDevice = savedThinkerRide(model), diagnostics = ProjectionDiagnostics(), resolutionMode = mode, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH,
                 peers = emptyList(), existingPeer = null, hotspot = null, connecting = false, connected = false,
                 lastReplyMs = 0, outputFailure = null, testFinished = false, connection = "仪表未连接", output = "投屏未开始")
         }
@@ -633,14 +631,30 @@ class ProjectionService : Service() {
         settings.edit().putString("model", model.name).putString("selected_preset",imported?.id).apply()
     }
 
+    internal fun eryaPorts(model: InstrumentModel): EryaPorts =
+        EryaPorts.parse(settings.getString("erya_ports_" + model.name, null)) ?: EryaPorts()
+
+    internal fun saveEryaPorts(model: InstrumentModel, ports: EryaPorts) {
+        if (model == state.value.model && model.profile?.erya() == true && state.value.canChangeModel)
+            settings.edit().putString("erya_ports_" + model.name, ports.encode()).apply()
+    }
+
+    private fun savedThinkerRide(model: InstrumentModel): ThinkerRideBle.Device? {
+        if (!model.usesThinkerRide) return null
+        val key = model.thinkerRideKey
+        val address = settings.getString(key + "_address", null) ?: return null
+        return ThinkerRideBle.Device(address, settings.getString(key + "_name", null) ?: "ThinkerRide")
+    }
+
     internal fun scanThinkerRide() {
-        if (state.value.model.usesThinkerRide && output == null) thinkerRideScanner.start()
+        if (state.value.model.usesThinkerRide && output == null) thinkerRideScanner.start(state.value.model.profile?.kove24() == true)
     }
 
     internal fun selectThinkerRideDevice(device: ThinkerRideBle.Device) {
         if (!state.value.model.usesThinkerRide || output != null || device !in thinkerRideScanner.state.value.devices) return
         thinkerRideScanner.stop()
-        settings.edit().putString("thinkerride_address", device.address).putString("thinkerride_name", device.name).apply()
+        val key = state.value.model.thinkerRideKey
+        settings.edit().putString(key + "_address", device.address).putString(key + "_name", device.name).apply()
         mutableState.update { it.copy(thinkerRideDevice = device) }
         if (autoOutput) prepareInstrument(canReconnectVehicleWifi)
     }
@@ -1275,7 +1289,7 @@ class ProjectionService : Service() {
                 return
             }
             thinkerRideScanner.stop()
-            ThinkerRideBle(applicationContext, device.address, model.byteCatBLE)
+            ThinkerRideBle(applicationContext, device.address, model.byteCatBLE, preset.kove24())
         } else null
         keepRunning()
         lateinit var session: InstrumentOutput
@@ -1301,6 +1315,7 @@ class ProjectionService : Service() {
                 }
             },
             tracePxc = model.is703rr,
+            eryaPorts = if (profile.erya()) eryaPorts(model) else null,
             onProgress = { change ->
                 main.post {
                     if (output === session) mutableState.update { it.copy(diagnostics = change(it.diagnostics)) }
@@ -1413,6 +1428,7 @@ class ProjectionService : Service() {
             testPattern = testPattern, outputFailure = null,
             output = when {
                 model == InstrumentModel.NINEBOT_JPEG -> "等待九号 4.3 寸仪表回应…"
+                profile.kove24() -> "正在连接凯越仪表蓝牙，等待投屏通道就绪"
                 model.usesThinkerRide -> "正在连接仪表蓝牙，请在仪表上确认配对并长按向上键（UP）"
                 testPattern -> "正在发送动态测试图"
                 else -> "等待 CarLife 画面"

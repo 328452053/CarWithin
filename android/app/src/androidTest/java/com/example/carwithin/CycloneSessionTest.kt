@@ -30,6 +30,7 @@ class CycloneSessionTest {
     @Test fun qj600TimeBeforeMedia() = exercise(InstrumentModel.QJ_SAI_600_RS)
     @Test fun koveTravelTimeBeforeMedia() = exercise(InstrumentModel.KOVE_800X_TRAVEL_2023)
     @Test fun ufr150Control() = exercise(InstrumentModel.HAOJUE_UFR150_VVL)
+    @Test fun zontes175DualHeartbeat() = exercise(InstrumentModel.ZONTES_175V_2026)
     @Test fun zontesDualHeartbeat() = exercise(InstrumentModel.ZONTES_368G)
     @Test fun cfmotoDualHeartbeat() = exercise(InstrumentModel.CFMOTO_500SR)
 
@@ -127,7 +128,7 @@ class CycloneSessionTest {
                     expect(main, 0x201c0)
                 }
                 val secondary = if (profile.transport() == StreamProfile.Transport.PXC_HEARTBEAT_TCP ||
-                    profile.cfmoto800Nk()) {
+                    profile.cfmoto800Nk() || profile.zontes175V()) {
                     client(10922).also { second ->
                         repeat(2) {
                             command(main, 0x10000)

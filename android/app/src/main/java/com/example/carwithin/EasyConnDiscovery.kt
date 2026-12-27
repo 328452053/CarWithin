@@ -9,7 +9,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
-/** 800NK standard only. Discovery may supply the port and package, never a new destination. */
+/** 800NK Standard and 175V. Discovery may supply the port and package, never a new destination. */
 internal object EasyConnDiscovery {
     data class Endpoint(val port: Int, val packageName: String)
     private const val TYPE = "_EasyConn._tcp."

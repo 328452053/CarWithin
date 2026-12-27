@@ -31,7 +31,7 @@ internal fun verifyInstrument(model: InstrumentModel, route: P2pController.Route
             }
         } else {
             val profile = requireNotNull(model.profile)
-            val service = if (profile.cfmoto800Nk() && context != null) EasyConnDiscovery.find(context, route) else null
+            val service = if (profile.discoversEasyConn() && context != null) EasyConnDiscovery.find(context, route) else null
             fun probe(port: Int, packageName: String) = Socket().use { socket ->
                 val hello = JSONObject().put("phoneType",if (profile.zontes150D()) "iOS" else "Android")
                     .put("packageName",packageName)

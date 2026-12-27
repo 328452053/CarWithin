@@ -102,9 +102,12 @@ final class TailingConnection implements AutoCloseable {
             threads.execute(()->accept(server,port));
         }
         listener.stats(brand()+" Wi-Fi 已连接 · 正在协商投屏会话");
-        EasyConnDiscovery.Endpoint advertised = profile.cfmoto800Nk() ? EasyConnDiscovery.find(context, route) : null;
-        if (profile.cfmoto800Nk())
-            listener.log(advertised == null ? "800NK 未发现匹配服务，使用默认端口" : "800NK 已发现当前仪表的 EasyConn 服务");
+        EasyConnDiscovery.Endpoint advertised = null;
+        if (profile.discoversEasyConn()) {
+            advertised = EasyConnDiscovery.find(context, route);
+            String model = profile.zontes175V() ? "175V" : "800NK";
+            listener.log(model + (advertised == null ? " 未发现匹配服务，使用默认端口" : " 已发现当前仪表的 EasyConn 服务"));
+        }
         boolean allowReverse = profile.hondaWake() || profile.nwt150Pro2025();
         for (int attempt=1; ; attempt++) {
             check();

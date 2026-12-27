@@ -171,12 +171,14 @@ private val instrumentBrands = listOf(
         InstrumentModel.BENELLI_552X_2024_TEST2, InstrumentModel.BENELLI_552X_2025, InstrumentModel.BENELLI_552X_2026),
     "高金" to listOf(InstrumentModel.GAOKIN_STORR500),
     "无极" to listOf(InstrumentModel.VOGE_250RR, InstrumentModel.VOGE_DS625X_2026, InstrumentModel.VOGE_DS800X, InstrumentModel.VOGE_SR150C, InstrumentModel.VOGE_SR250GT),
-    "升仕" to listOf(InstrumentModel.ZONTES_150D, InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR, InstrumentModel.ZONTES_703RR_HEARTBEAT),
+    "升仕" to listOf(InstrumentModel.ZONTES_150D, InstrumentModel.ZONTES_175V_2026, InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR, InstrumentModel.ZONTES_703RR_HEARTBEAT),
     "豪爵" to listOf(InstrumentModel.HAOJUE_UFR150_VVL),
     "钱江" to listOf(InstrumentModel.QJ_SRT550, InstrumentModel.QJ_SAISA_450, InstrumentModel.QJ_SAISA_550_ES, InstrumentModel.QJ_SAI_600_RS, InstrumentModel.QJ_XIAO_600_2024),
     "首驱" to listOf(InstrumentModel.SHOUQU_43, InstrumentModel.SHOUQU_FIVE, InstrumentModel.SHOUQU_FIVE_JPEG, InstrumentModel.SHOUQU_62),
     "张雪" to listOf(InstrumentModel.ZXMOTO_820R, InstrumentModel.ZXMOTO_500RR_2025, InstrumentModel.ZXMOTO_500RR_2026),
-    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450R_2024, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450_RALLY, InstrumentModel.KOVE_800X, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_800X_TRAVEL_2023),
+    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_650,
+        InstrumentModel.KOVE_450RR_ERYA, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450R_2024, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450_RALLY, InstrumentModel.KOVE_800X, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_800X_TRAVEL_2023,
+        InstrumentModel.KOVE_800X_TRAVEL_2024),
     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
 )
 
@@ -1787,6 +1789,17 @@ class MainActivity : ComponentActivity() {
                 Setting(Icons.Outlined.Close, Red, "断开仪表", onClick = service::disconnect)
             }
         }
+        if (state.model.profile?.erya() == true) Group("Erya 端口") {
+            var ports by remember(state.model) { mutableStateOf(service.eryaPorts(state.model)) }
+            var editing by remember(state.model) { mutableStateOf(false) }
+            Setting(Icons.Outlined.Settings, Blue, "仪表端口", "视频 " + ports.video + " · 控制 " + ports.control,
+                enabled = state.canChangeModel) { editing = true }
+            if (editing) EryaPortsDialog(ports, { editing = false }) {
+                service.saveEryaPorts(state.model, it)
+                ports = it
+                editing = false
+            }
+        }
         if (state.model.usesEasyConnBle) EasyConnBleDashboard(service, state)
         if (state.connected || state.testPattern || state.outputRunning) Group("投屏与测试") {
             state.outputFailure?.let { Hint(it) }
@@ -2182,7 +2195,9 @@ class MainActivity : ComponentActivity() {
         val scan by service.thinkerRideScanner.state.collectAsState()
         val selected = state.thinkerRideDevice
         Group("仪表蓝牙") {
-            Text("先扫描并选择自己的仪表蓝牙。开始投屏后，请按仪表提示确认配对，并在连接过程中长按仪表向上键（UP）开启投屏。",
+            Text(if (state.model == InstrumentModel.KOVE_800X_TRAVEL_2024)
+                "先打开仪表互联页，扫描并选择本车蓝牙，连接本车 Wi-Fi。开始投屏后按仪表提示操作。"
+                else "先扫描并选择自己的仪表蓝牙。开始投屏后，请按仪表提示确认配对，并在连接过程中长按仪表向上键（UP）开启投屏。",
                 Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
             Rule()
             Setting(Icons.Outlined.CheckCircle, Blue, selected?.name ?: "未选择仪表蓝牙", selected?.address, chevron = false)
