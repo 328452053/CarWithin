@@ -80,8 +80,11 @@ internal object AndroidUpdates {
         metadata(candidate)
     }
 
-    suspend fun inspect(): Update? = withContext(Dispatchers.IO) {
-        inspectWith(::read)
+    suspend fun inspect(): Update? = updateIo { active ->
+        inspectWith { url, limit ->
+            active()
+            read(url, limit)
+        }
     }
 
     // Android releases use monotonically increasing version tags. Never hide a failed
