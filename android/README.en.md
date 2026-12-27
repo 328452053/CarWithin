@@ -81,6 +81,9 @@ These legacy EasyConn profiles were tested against simulated dashboards. Use the
 
 Park first and exit the manufacturer's projection app. These experimental profiles have been tested on an Android phone with simulated dashboards. Vehicle testing is pending.
 
+- **Wuyang Honda NWT150 Pro (2025)** — Try the original preset first. If it fails, stop casting and select the compatibility preset. Verify your own `NWT150-xxxxxx` or `DIRECT-go-NWT150-xxxxxx` device. The preset uses the NWG150 handshake, starts at 1024×600 and stores its own connection.
+- **CFMOTO 800NK Standard, 5-inch** — Open phone connectivity on the non-touch dashboard and join its CFMOTO network. Negotiation starts at 800×480. Use the phone for input. The Advanced model has a separate preset.
+- **Zontes 703RR** — If the QR page stays visible or the connection drops after a few seconds, copy the diagnostic summary, stop casting and try the active heartbeat preset with the same network and canvas settings. Record display behavior, duration and the summary for each trial. Sent frames alone cannot confirm decoding on the display.
 - **Wuyang Honda NWZ150, 7-inch** starts at 1024×600. Check for an SSID or Wi-Fi Direct name starting with `NWZ150-` or `DIRECT-go-NWZ150-`. The NWG150 has its own profile.
 - **Gaokin STORR500** uses a 480×624 portrait video area on the 480×638 display. Join the dashboard hotspot and enter its IPv4 gateway in output settings.
 - **Voge DS625X (2026)** uses the dashboard hotspot. Exit the original projection app and check the gateway, which defaults to `192.168.13.1`. The Kove 625X has a separate profile.

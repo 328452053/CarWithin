@@ -557,7 +557,7 @@ class ProjectionService : Service() {
             if (selectedHotspot(model)?.identity != saved) return false
         }
         val verified = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            verifyInstrument(model, current, packageName)
+            verifyInstrument(model, current, packageName, this@ProjectionService)
         }
         if (apRoute && (selectedAp == null || selectedHotspot(model) != selectedAp)) return false
         if (verified && route === current && state.value.model == model && automatic(model) &&
@@ -874,7 +874,7 @@ class ProjectionService : Service() {
             ap != expected -> "当前网络已改变，请重新核对热点"
             model.usesNamedAp && ap.ssid == null -> "无法读取热点名，请检查精确位置权限和系统定位开关"
             model.usesNamedAp && !model.matches(ap.ssid) -> "热点名称与所选仪表不符，请核对车型和网络"
-            (model.profile?.isZeeho() == true || model.apOnly) && ap.route.target() == null -> "无法验证热点身份，请检查定位权限"
+            (model.profile?.isZeeho() == true || model.apOnly || model == InstrumentModel.WUYANG_NWT150_COMPAT || model == InstrumentModel.CFMOTO_800NK_STANDARD) && ap.route.target() == null -> "无法验证热点身份，请检查定位权限"
             !model.acceptsHotspot(ap.ssid, ap.gateway, address) -> "网关不匹配，请核对当前 Wi-Fi 和仪表地址"
             else -> null
         }
@@ -1018,7 +1018,11 @@ class ProjectionService : Service() {
         if (model == InstrumentModel.IMPORTED || host != LocalCarLifeHost.BAIDU_CARLIFE || !model.isInstrument ||
             model == InstrumentModel.CFMOTO_800MTX ||
             getSharedPreferences("android_navigation", MODE_PRIVATE).getBoolean("full_amap", false)) return null
-        return "instrument_canvas_" + model.name + "_" + displayArea(model).encode()
+        val key = "instrument_canvas_" + model.name + "_" + displayArea(model).encode()
+        if (model != InstrumentModel.CFMOTO_800NK_STANDARD) return key
+        // A different 800NK panel may negotiate a different size. Never reuse an unbound canvas.
+        val peer = route?.target() ?: return null
+        return key + "_" + peer.mac()
     }
 
     private fun connectCarLifeSource(
@@ -1296,6 +1300,7 @@ class ProjectionService : Service() {
                     }
                 }
             },
+            tracePxc = model.is703rr,
             onProgress = { change ->
                 main.post {
                     if (output === session) mutableState.update { it.copy(diagnostics = change(it.diagnostics)) }
@@ -1370,7 +1375,7 @@ class ProjectionService : Service() {
                 main.post {
                     if (output !== session) return@post
                     val activeSource = source
-                    val sameRouteRetry = model == InstrumentModel.VOGE_SR250GT || model.is500rr
+                    val sameRouteRetry = profile.retriesPxc() || model.is500rr
                     val recover = !testPattern && autoOutput && activeSource != null &&
                         (sameRouteRetry || model == InstrumentModel.NINEBOT_FIVE || model == InstrumentModel.NINEBOT_SEVEN) &&
                         route == target

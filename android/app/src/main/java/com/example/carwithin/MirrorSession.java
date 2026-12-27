@@ -17,6 +17,7 @@ public final class MirrorSession {
         void stats(String message);
         default void geometry(int width, int height) {}
         default void negotiated() {}
+        default PxcTrace pxcTrace() { return null; }
         default void peerRequestedFrame() {}
         default void firstSubmission() {}
         void finished();
@@ -432,7 +433,12 @@ public final class MirrorSession {
                         packets[0]++;
                         bytes[0]+=data.length;
                     } else if(pxc!=null) {
-                        pxc.sendAvc(data);
+                        try {
+                            pxc.sendAvc(data);
+                        } catch (IOException error) {
+                            if (listener.pxcTrace() != null) listener.pxcTrace().failed(10920, error);
+                            throw error;
+                        }
                         packets[0]++;
                         bytes[0]+=data.length;
                     } else protocol.sendFrame(data,timestamp,key,repeatKey,p->{
@@ -518,11 +524,12 @@ public final class MirrorSession {
                 (capture==null?"":"，本机视频="+capture.getName()));
         } catch(Exception e) {
             if (!stopped) {
+                if (listener.pxcTrace() != null) listener.pxcTrace().failed(0, e);
                 listener.log("会话失败："+e.getClass().getSimpleName()+" / "+e.getMessage());
                 if (route != null && !tcp && isUdpTransportLoss(e)) {
                     transportFailure = "九号仪表传输中断：" + e.getMessage();
                 } else if (route != null && pxc != null && pxc.shouldReopen(e)) {
-                    transportFailure = "无极 SR250GT 传输中断";
+                    transportFailure = profile.cfmoto800Nk() ? "春风 800NK 标准版传输中断" : "无极 SR250GT 传输中断";
                 } else if (zx != null && zx.shouldReopen(e)) {
                     transportFailure = "张雪 500RR 传输中断";
                 }

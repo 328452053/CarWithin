@@ -42,6 +42,11 @@ internal val InstrumentModel.setup: String get() = when {
     this == QJ_XIAO_600_2024 -> "打开仪表手机互联，优先扫描 P2P，核对 qj-5G- 开头的设备和地址。"
     this == QJ_SAISA_550_ES -> "在钱江仪表打开互联，核对 qj_moto 设备名和地址。连接后还会核对仪表上报的名称和投屏能力。"
     profile?.isZeeho() == true -> "点「扫描 P2P 仪表」，已有连接会排在首位。若没有画面，尝试用原厂应用开启导航投屏，再返回输出设置选择已连接的设备。"
+    this == CFMOTO_800NK_STANDARD -> "适用于标准版 5 寸非触摸仪表。退出春风 App 投屏，打开仪表「手机互联」，核对并连接本车 CFMOTO 热点。用手机操作。Advanced 版请选独立档。"
+    this == WUYANG_NWT150_COMPAT -> "原档无法连接时再试。退出原厂投屏，打开手机互联，核对本车 NWT150- 或 DIRECT-go-NWT150- 设备。使用 NWG150 握手，起始画布 1024×600。"
+    this == WUYANG_NWT150_PRO_2025 -> "退出五羊本田 App 投屏，打开仪表手机互联，核对设备地址。原档连不上时停播，再试同年款兼容档。"
+    this == ZONTES_703RR -> "退出原厂投屏，连接本车仪表热点，保持互联页面打开。若仍停在二维码页，先复制诊断摘要，停播后再试 703RR 主动心跳档。"
+    this == ZONTES_703RR_HEARTBEAT -> "仅用于原档不出画或几秒后断开的对照测试。保持相同连接和画布设置，改由手机额外发送心跳。请分别记录两档的仪表画面和诊断摘要。"
     name.startsWith("CFMOTO_") -> "退出春风 App 的投屏，用车把按键打开仪表互联或 MotoPlay 页面并停留。若有配网码，可从图片读取热点信息。"
     this == NIU_NX_PRO -> "先用原厂方式打开仪表投屏网络。核对设备名称和地址后选择自己的小牛仪表，确认有权接入该网络再测试。本档仅提供视频链路，不提供热点密码或原厂唤醒。"
     this == LIKEMOTO -> "退出 MotoFUN，在仪表打开手机互联页。首次扫描 P2P 仪表，选择自己的 EASYCONN_5G- 设备。连上后再启动 CarLife。"
@@ -64,7 +69,7 @@ internal const val PAIRING_STEPS = "停车上电，退出九号出行并开启�
 internal val InstrumentModel.usage: String get() = buildString {
     append("1　先在停车时操作\n安装并打开一次百度 CarLife+ 或兼容的系统车联组件，完成授权。在首页「当前输出」选择浏览器或仪表，核对尺寸、年款和版本。")
     append("\n\n2　$title · $connectionMethod\n$setup")
-    if (supportsPeer) append("\n进入输出设置，点击「扫描 P2P 仪表」。扫描不到时，请检查附近设备权限、Wi-Fi 和系统定位开关。仅在核对设备地址后使用「显示全部 P2P 设备」。")
+    if (supportsPeer && this@usage != WUYANG_NWT150_COMPAT) append("\n进入输出设置，点击「扫描 P2P 仪表」。扫描不到时，请检查附近设备权限、Wi-Fi 和系统定位开关。仅在核对设备地址后使用「显示全部 P2P 设备」。")
     if (supportsAp) append("\n使用「扫描 AP 仪表」查看附近热点。点名称进入系统 Wi-Fi，加入仪表热点后返回确认。不要选择家庭或办公网络。不同固件可用方式可能不同。")
     if (isInstrument) append("\n\n3　检查仪表\n连接后可先点「动态测试图」。仪表上图案持续变化，说明视频链路可用。点「停止测试」，回首页启动本机 CarLife。")
     append("\n\n启动与切换\n启动后按车联组件提示操作，再回到 CarWithin。")
