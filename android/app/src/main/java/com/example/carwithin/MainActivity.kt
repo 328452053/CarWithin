@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -142,7 +143,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color as UiColor
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -749,6 +752,7 @@ class MainActivity : ComponentActivity() {
                             )
                             return@SaveableStateProvider
                         }
+                        val scrollState = rememberScrollState()
                         Column(
                             Modifier.fillMaxSize()
                                 .onGloballyPositioned { coordinates ->
@@ -762,14 +766,14 @@ class MainActivity : ComponentActivity() {
                                         ),
                                     )
                                 }
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(scrollState)
                                 .padding(horizontal = 20.dp, vertical = 18.dp),
                             verticalArrangement = Arrangement.spacedBy(22.dp),
                         ) {
                             when (visiblePage) {
                                 Page.HOME -> {
                                     if (service == null) Text("正在启动投屏服务…")
-                                    else Home(service, state, { showOutput(Page.HOME) }, ::showPairing, { page = Page.FULLSCREEN }, visiblePage == page, previewHost)
+                                    else Home(service, state, { showOutput(Page.HOME) }, ::showPairing, { page = Page.FULLSCREEN }, visiblePage == page, previewHost, scrollState)
                                 }
                                 Page.OUTPUT -> if (service != null) Output(service, state, ::showPairing)
                                 Page.VEHICLES -> if (service != null) VehiclePairing(service, state)
@@ -1196,7 +1200,7 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Home(
         service: ProjectionService, state: ProjectionState, showOutput: () -> Unit, showPairing: () -> Unit, fullScreen: () -> Unit, showLiveSurface: Boolean,
-        previewHost: PreviewHostState,
+        previewHost: PreviewHostState, scrollState: ScrollState,
     ) {
         val colors = MaterialTheme.colorScheme
         Group {
@@ -1342,6 +1346,7 @@ class MainActivity : ComponentActivity() {
                         radius = 14.dp,
                         border = null,
                         modifier = Modifier.fillMaxSize(),
+                        scrollState = scrollState,
                     )
                     val card by service.batteryCard.frame.collectAsState()
                     BatteryOverlay(card, Modifier.fillMaxSize())
@@ -2399,28 +2404,40 @@ class MainActivity : ComponentActivity() {
         val slot = host.slot ?: return
         val density = LocalDensity.current
         val rootOrigin = host.rootOrigin
+        // Home bounds are stored in the scroll content's space; fullscreen bounds are on-screen.
         val bounds = slot.bounds
         val onScreen = slot.present
-        val x = if (onScreen) (bounds.left - rootOrigin.x).roundToInt() else PREVIEW_OFFSCREEN_OFFSET
-        val y = if (onScreen) (bounds.top - rootOrigin.y).roundToInt() else PREVIEW_OFFSCREEN_OFFSET
+        val homeScroll = if (slot.kind == PreviewSlotKind.Home) host.homeScroll else null
+        val x = (bounds.left - rootOrigin.x).roundToInt()
+        val baseTop = bounds.top - rootOrigin.y
         val width = with(density) { bounds.width.toDp() }
         val height = with(density) { bounds.height.toDp() }
         val radius = RoundedCornerShape(slot.radius)
-
-        val localClip = slot.viewport?.let { viewport ->
-            val visible = viewport.intersect(bounds)
-            when {
-                visible.width <= 0f || visible.height <= 0f -> Rect.Zero
-                visible == bounds -> null
-                else -> visible.translate(-bounds.left, -bounds.top)
-            }
-        }
+        val viewport = slot.viewport
 
         var modifier = Modifier
             .zIndex(if (slot.active) 2f else -1f)
-            .offset { IntOffset(x, y) }
+            .offset {
+                // Read ScrollState.value during placement so the overlay moves in the same layout
+                // frame as the scrolled home content instead of a frame late via state feedback.
+                val scroll = homeScroll?.value ?: 0
+                val top = if (onScreen) (baseTop - scroll).roundToInt() else PREVIEW_OFFSCREEN_OFFSET
+                IntOffset(x, top)
+            }
             .size(width, height)
-        if (localClip != null) modifier = modifier.clip(RectClipShape(localClip))
+        if (viewport != null) {
+            modifier = modifier.drawWithContent {
+                val scroll = homeScroll?.value ?: 0
+                clipRect(
+                    left = viewport.left - bounds.left,
+                    top = viewport.top - baseTop + scroll,
+                    right = viewport.right - bounds.left,
+                    bottom = viewport.bottom - baseTop + scroll,
+                ) {
+                    this@drawWithContent.drawContent()
+                }
+            }
+        }
         modifier = modifier.clip(radius)
         slot.border?.let { border ->
             modifier = modifier.border(1.dp, border, radius)

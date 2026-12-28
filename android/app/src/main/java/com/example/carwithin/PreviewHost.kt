@@ -1,5 +1,6 @@
 package com.example.carwithin
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -12,16 +13,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 enum class PreviewSlotKind { Home, Fullscreen }
 
@@ -49,6 +46,13 @@ class PreviewHostState {
         private set
     var homeViewport by mutableStateOf<Rect?>(null)
         private set
+    /**
+     * Scroll state of the page scroll container currently hosting the home preview. The root
+     * preview overlay reads its live offset during placement so it moves in the same frame as
+     * the scrolled content instead of chasing a layout callback a frame later.
+     */
+    var homeScroll by mutableStateOf<ScrollState?>(null)
+        private set
 
     fun register(slot: PreviewSlot) {
         this.slot = if (slot.kind == PreviewSlotKind.Home) {
@@ -74,6 +78,14 @@ class PreviewHostState {
         val current = slot ?: return
         if (current.kind == PreviewSlotKind.Home) slot = current.copy(viewport = rect)
     }
+
+    fun registerHomeScroll(scroll: ScrollState) {
+        if (homeScroll !== scroll) homeScroll = scroll
+    }
+
+    fun clearHomeScroll(scroll: ScrollState) {
+        if (homeScroll === scroll) homeScroll = null
+    }
 }
 
 /** Placeholder that reserves the on-screen area for the shared preview and reports its geometry. */
@@ -85,6 +97,7 @@ fun PreviewSlotBox(
     radius: Dp,
     border: Color?,
     modifier: Modifier = Modifier,
+    scrollState: ScrollState? = null,
 ) {
     val token = remember { Any() }
     var bounds by remember { mutableStateOf<Rect?>(null) }
@@ -92,14 +105,26 @@ fun PreviewSlotBox(
     DisposableEffect(token) {
         onDispose { host.detach(token) }
     }
+    if (scrollState != null) {
+        DisposableEffect(scrollState) {
+            host.registerHomeScroll(scrollState)
+            onDispose { host.clearHomeScroll(scrollState) }
+        }
+    }
     Box(
         modifier.onGloballyPositioned { coordinates ->
             val topLeft = coordinates.positionInRoot()
+            // Store the bounds in the scroll content's own coordinate space (as if scroll = 0).
+            // The host subtracts ScrollState.value while placing the overlay, so the preview
+            // follows scrolling in the same layout frame and the stored bounds stay stable
+            // during a scroll (no per-frame state writes).
+            val scroll = scrollState?.value ?: 0
+            val top = (topLeft.y + scroll).roundToInt().toFloat()
             val next = Rect(
                 topLeft.x,
-                topLeft.y,
+                top,
                 topLeft.x + coordinates.size.width,
-                topLeft.y + coordinates.size.height,
+                top + coordinates.size.height,
             )
             if (next != bounds) bounds = next
         },
@@ -120,16 +145,6 @@ fun PreviewSlotBox(
             ),
         )
     }
-}
-
-/** Clips an off-screen-mounted preview to the visible scroll viewport. */
-internal class RectClipShape(private val localRect: Rect) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        if (localRect.width <= 0f || localRect.height <= 0f) {
-            Outline.Rectangle(Rect.Zero)
-        } else {
-            Outline.Rectangle(localRect)
-        }
 }
 
 internal const val PREVIEW_OFFSCREEN_OFFSET = -10_000
