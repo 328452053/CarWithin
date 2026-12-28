@@ -984,12 +984,16 @@ class ProjectionService : Service() {
         settings.edit().putString("output_area_" + (if (model == InstrumentModel.IMPORTED) state.value.imported?.id else model.name), bounded.encode()).apply()
     }
 
+    internal fun cancelPendingCarLifeStart() {
+        mutableState.update { it.copy(pendingCarLifeStart = false) }
+    }
+
     internal fun startCarLife(
         withInstrument: Boolean = false,
         canReconnect: Boolean = false,
         host: LocalCarLifeHost? = null,
     ): Boolean {
-        if (source != null) return false
+        if (source != null || (withInstrument && host == null)) return false
         if (state.value.testPattern) stopOutput()
         keepRunning()
         rejectedCanvas = null

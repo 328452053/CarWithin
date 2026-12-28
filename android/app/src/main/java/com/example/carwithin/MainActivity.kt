@@ -190,11 +190,15 @@ class MainActivity : ComponentActivity() {
     private var resumed by mutableStateOf(false)
     private var floatingPreview by mutableStateOf(false)
     private var honorAdapterNeedsHost by mutableStateOf(false)
+    private var showHostSetup by mutableStateOf(false)
     private val navigationPreferences by lazy { getSharedPreferences("android_navigation", MODE_PRIVATE) }
     private var fullAmapEnabled by mutableStateOf(false)
     private var amapFeedback by mutableStateOf<String?>(null)
     private var amapRequest = 0
     private var unrestricted by mutableStateOf(true)
+    private val usesStartupManager = Build.BRAND.equals("HONOR", ignoreCase = true) ||
+        Build.MANUFACTURER.equals("HUAWEI", ignoreCase = true)
+    private var showBackgroundHelp by mutableStateOf(false)
     private var immersiveFullscreen by mutableStateOf(false)
     private var cutoutModeBeforeImmersive: Int? = null
 
@@ -373,11 +377,25 @@ class MainActivity : ComponentActivity() {
         resumed = true
         projection?.resumeAntBattery()
         unrestricted = isUnrestricted()
+        refreshCarLifeHosts()
+        runCarLifeShortcut()
+    }
+
+    private fun refreshCarLifeHosts() {
         installedHosts = LocalCarLifeHost.installed(this)
         honorAdapterNeedsHost = LocalCarLifeHost.honorAdapterNeedsSeparateHost { name ->
             runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess
         }
-        runCarLifeShortcut()
+        if (selectedHost != null) showHostSetup = false
+    }
+
+    private fun requireCarLifeHost(service: ProjectionService): LocalCarLifeHost? {
+        refreshCarLifeHosts()
+        return selectedHost ?: run {
+            service.cancelPendingCarLifeStart()
+            showHostSetup = true
+            null
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -397,22 +415,22 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startLocalCarLife(service: ProjectionService) {
+        val host = requireCarLifeHost(service) ?: return
         val live = service.state.value
         if (live.model == InstrumentModel.LIKEMOTO && !live.connected && !live.connecting && hasWifiPermission() &&
             service.connectRememberedPeer(launchWhenReady = true)) return
-        launchLocalCarLife(service)
+        launchLocalCarLife(service, host)
     }
 
-    private fun launchLocalCarLife(service: ProjectionService) {
-        val host = selectedHost
+    private fun launchLocalCarLife(service: ProjectionService, host: LocalCarLifeHost) {
         amapRequest++
         amapFeedback = null
         if (!service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) return
         service.setFullAmapPending(fullAmapEnabled)
-        if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
+        if (usesStartupManager) service.record("若退到后台或锁屏后画面停止，请检查 CarWithin 和车联组件的「允许后台活动」设置")
+        else if (fullAmapEnabled && !unrestricted) service.record("省电策略可能影响锁屏投屏")
         if (host == LocalCarLifeHost.XIAOMI && fullAmapEnabled) warmUpAmapForXiaomi()
-        if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
-        else host.launch(this, service::record)
+        host.launch(this, service::record)
     }
 
     private val barHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -534,7 +552,7 @@ class MainActivity : ComponentActivity() {
         }
         LaunchedEffect(service, resumed, state.pendingCarLifeStart, state.connected) {
             if (service != null && resumed && state.pendingCarLifeStart && state.connected && !state.carLifeRunning) {
-                launchLocalCarLife(service)
+                requireCarLifeHost(service)?.let { launchLocalCarLife(service, it) }
             }
         }
         val idle = service != null && !state.carLifeRunning && !state.outputRunning && !state.connecting
@@ -551,7 +569,7 @@ class MainActivity : ComponentActivity() {
                 var listing: SharedApk? = null
                 fun canShow(): Boolean {
                     val live = projection?.state?.value ?: return false
-                    return resumed && !live.carLifeRunning && !live.outputRunning && !live.connecting &&
+                    return resumed && !showHostSetup && !showBackgroundHelp && !live.carLifeRunning && !live.outputRunning && !live.connecting &&
                         result == null && releaseDetails === notice && page == (if (manual) Page.ABOUT else Page.HOME)
                 }
                 fun showMirror(apk: SharedApk) {
@@ -600,7 +618,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        val canAutoCheck = resumed && idle && !checking && downloadingUpdate == null &&
+        val canAutoCheck = resumed && idle && !showHostSetup && !showBackgroundHelp && !checking && downloadingUpdate == null &&
             releaseDetails == null && result == null && page == Page.HOME
         LaunchedEffect(canAutoCheck, service, state.model, selectedHost) {
             if (canAutoCheck && service != null && service.automatic(state.model) && selectedHost != null) {
@@ -1091,8 +1109,14 @@ class MainActivity : ComponentActivity() {
                                                 }
                                             }
                                             Rule()
-                                            Setting(Icons.Outlined.CheckCircle, if (unrestricted) Green else Orange, "锁屏继续投屏",
-                                                if (unrestricted) "已允许" else "去设置", external = !unrestricted) { openAppDetails() }
+                                            if (usesStartupManager) {
+                                                Setting(Icons.Outlined.CheckCircle, Blue, "后台与锁屏投屏", "设置说明") {
+                                                    showBackgroundHelp = true
+                                                }
+                                            } else {
+                                                Setting(Icons.Outlined.CheckCircle, if (unrestricted) Green else Orange, "锁屏继续投屏",
+                                                    if (unrestricted) "已允许" else "去设置", external = !unrestricted) { openAppDetails() }
+                                            }
                                         }
                                     }
                                     if (service != null && state.model.isInstrument) {
@@ -1181,7 +1205,7 @@ class MainActivity : ComponentActivity() {
                                 Page.DIAGNOSTICS -> {
                                     Group("CarLife") {
                                         Setting(Icons.AutoMirrored.Outlined.ArrowForward, Blue, "仅连接 CarLife", enabled = !state.carLifeRunning && service != null) {
-                                            service?.startCarLife()
+                                            if (service != null && requireCarLifeHost(service) != null) service.startCarLife()
                                         }
                                     }
                                     Group("连接日志") {
@@ -1199,6 +1223,49 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+        if (showBackgroundHelp) {
+            val hostLabel = selectedHost?.title ?: "使用的车联组件"
+            AlertDialog(
+                onDismissRequest = { showBackgroundHelp = false },
+                title = { Text("后台或锁屏后画面卡住？") },
+                text = {
+                    Text("打开手机「设置」，搜索「应用启动管理」。分别找到 CarWithin 和 $hostLabel，关闭「自动管理」，选中「允许后台活动」并确定。\n\n如果没有这个选项，请在应用的电池设置中允许后台运行。")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showBackgroundHelp = false
+                        open("", android.provider.Settings.ACTION_SETTINGS)
+                    }) { Text("打开手机设置") }
+                },
+                dismissButton = { TextButton(onClick = { showBackgroundHelp = false }) { Text("关闭") } },
+            )
+        }
+        if (showHostSetup) {
+            val hasHonor = LocalCarLifeHost.HONOR in installedHosts
+            AlertDialog(
+                onDismissRequest = { showHostSetup = false },
+                title = { Text(if (hasHonor) "请选择车联组件" else "需要安装百度 CarLife+") },
+                text = {
+                    Text(when {
+                        hasHonor -> "已检测到荣耀车联，请在设置的「本机车联组件」中手动选择「荣耀车联（实验）」。也可以安装百度 CarLife+。"
+                        honorAdapterNeedsHost -> "荣耀内置转换盒不能用于本机投屏。请在应用市场安装独立的百度 CarLife+，打开一次后返回重试。"
+                        else -> "没有检测到可用的车联组件。请在应用市场搜索并安装百度 CarLife+，打开一次后返回重试。"
+                    })
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=com.baidu.carlife"))
+                        runCatching { startActivity(market) }
+                            .onSuccess { showHostSetup = false }
+                            .onFailure {
+                                android.widget.Toast.makeText(this@MainActivity,
+                                    "无法打开应用市场，请手动搜索百度 CarLife+", android.widget.Toast.LENGTH_LONG).show()
+                            }
+                    }) { Text("打开应用市场") }
+                },
+                dismissButton = { TextButton(onClick = { showHostSetup = false }) { Text("关闭") } },
+            )
         }
         result?.let { detail ->
             AlertDialog(
@@ -1380,7 +1447,7 @@ class MainActivity : ComponentActivity() {
                                 selectedHost != null -> selectedHost?.title.orEmpty()
                                 LocalCarLifeHost.HONOR in installedHosts -> "请在设置中选择荣耀车联（实验）"
                                 honorAdapterNeedsHost -> "荣耀内置转换盒不支持同机连接"
-                                else -> "需要兼容车联组件"
+                                else -> "请先安装百度 CarLife+"
                             },
                             style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                         )
@@ -1405,7 +1472,12 @@ class MainActivity : ComponentActivity() {
                     Icon(if (state.carLifeRunning) ImageVector.vectorResource(R.drawable.ic_stop_screen)
                         else Icons.Outlined.PlayArrow, null)
                     Spacer(Modifier.width(8.dp))
-                    Text(if (state.carLifeRunning) "停止 CarLife" else "启动本机 CarLife", textAlign = TextAlign.Center)
+                    Text(when {
+                        state.carLifeRunning -> "停止 CarLife"
+                        selectedHost != null -> "启动本机 CarLife"
+                        LocalCarLifeHost.HONOR in installedHosts -> "查看车联组件设置说明"
+                        else -> "安装百度 CarLife+"
+                    }, textAlign = TextAlign.Center)
                 }
                 if (fullAmapEnabled && state.carLifeRunning) {
                     // The car host may bring its own desktop back; this returns to the phone map without ending guidance.
@@ -1425,10 +1497,15 @@ class MainActivity : ComponentActivity() {
                         Text("若导航无语音或没有退出键，请在 CarWith 中将其他地图排在高德前面。无法打开时，先在手机上启动一次高德再试。",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (!unrestricted) {
+                    if (!usesStartupManager && !unrestricted) {
                         TextButton(onClick = ::openAppDetails, modifier = Modifier.fillMaxWidth()) {
                             Text("锁屏会断流 · 把省电策略设为「无限制」", color = Orange)
                         }
+                    }
+                }
+                if (usesStartupManager && state.carLifeRunning) {
+                    TextButton(onClick = { showBackgroundHelp = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text("后台或锁屏后画面卡住？查看设置")
                     }
                 }
             }
