@@ -783,13 +783,12 @@ class MainActivity : ComponentActivity() {
                     // the rail travels with the drawer in the same layout pass. The rail is draw-only (no
                     // input modifiers) so touches pass through to the projection; the 24dp edge strip above
                     // is the only activation area.
-                    val railWidth = 24.dp
-                    val railSlot = railWidth + 8.dp
+                    val railWidth = 4.dp
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .fillMaxHeight()
-                            .width(drawerWidth + railSlot)
+                            .width(drawerWidth + railWidth)
                             .offset {
                                 IntOffset(
                                     (drawerWidthPx * (1f - fullscreenDrawerProgress.value)).roundToInt(),
@@ -802,7 +801,7 @@ class MainActivity : ComponentActivity() {
                             Modifier
                                 .align(Alignment.CenterStart)
                                 .width(railWidth)
-                                .height(4.dp)
+                                .height(32.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(
                                     MaterialTheme.colorScheme.surface.copy(
@@ -903,7 +902,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .safeDrawingPadding()
-                            .padding(end = 38.dp),
+                            .padding(end = 12.dp),
                         enter = fadeIn(tween(200)),
                         exit = fadeOut(tween(300)),
                         label = "CarLife fullscreen guide",
