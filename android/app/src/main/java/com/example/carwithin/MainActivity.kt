@@ -810,7 +810,7 @@ class MainActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.surface,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
-                        tonalElevation = 3.dp,
+                        tonalElevation = 0.dp,
                         shadowElevation = 12.dp,
                     ) {
                         Column(
@@ -820,21 +820,34 @@ class MainActivity : ComponentActivity() {
                                 .verticalScroll(rememberScrollState())
                                 .padding(vertical = 8.dp),
                         ) {
-                            FullscreenDrawerAction("退出全屏") {
+                            Setting(
+                                ImageVector.vectorResource(R.drawable.ic_fullscreen_exit),
+                                Blue,
+                                "退出全屏",
+                                chevron = false,
+                            ) {
                                 setFullscreenMenuOpen(false)
                                 back()
                             }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                modifier = Modifier.padding(horizontal = 16.dp))
+                            Rule()
                             if (state.carLifeRunning && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-                                FullscreenDrawerAction("悬浮窗") {
+                                Setting(
+                                    ImageVector.vectorResource(R.drawable.ic_pip),
+                                    Indigo,
+                                    "悬浮窗",
+                                    chevron = false,
+                                ) {
                                     setFullscreenMenuOpen(false)
                                     openFloatingWindow(state)
                                 }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                                    modifier = Modifier.padding(horizontal = 16.dp))
+                                Rule()
                             }
-                            FullscreenDrawerAction("停止 CarLife", danger = true) {
+                            Setting(
+                                ImageVector.vectorResource(R.drawable.ic_stop_carlife),
+                                Red,
+                                "停止 CarLife",
+                                chevron = false,
+                            ) {
                                 setFullscreenMenuOpen(false)
                                 service.stopCarLife()
                                 back()
@@ -2449,24 +2462,6 @@ private val Red = UiColor(0xFFBA3650)
 private val Purple = UiColor(0xFF9E33B7)
 private val Green = UiColor(0xFF357E46)
 private val Gray = UiColor(0xFF686870)
-
-@Composable
-private fun FullscreenDrawerAction(label: String, danger: Boolean = false, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-        shape = RoundedCornerShape(0.dp),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-    ) {
-        Text(
-            label,
-            modifier = Modifier.weight(1f),
-            color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Start,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
-}
 
 @Composable
 private fun NavigationButton(
