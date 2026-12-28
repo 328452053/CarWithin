@@ -16,6 +16,10 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     VOGE_250RR("无极 250RR（实验）", StreamProfile.easyConn(800, 480, 30, 3500000, StreamProfile.Transport.VOGE_PXC)),
     TAILING_SEVEN("台铃 7 寸（实验）", StreamProfile.easyConn(1024, 600, 30, 4000000, StreamProfile.Transport.TAILING_SEVEN)),
     TAILING("台铃 4.3 寸", StreamProfile.tailing43()),
+    // 荣250：与凯越「亿连仪表」同一套链路 —— 仪表蓝牙配网、手机建 P2P 组、
+    // 10922/10930 控制 + 0x10450 对时，画布用地块原生 800×608。
+    RONG250("24款荣250豪华版",
+        StreamProfile.easyConn(800, 608, 30, 3500000, StreamProfile.Transport.EASYCONN_BLE_TCP)),
     ZEEHO("极核 6.2 寸", StreamProfile.zeeho62()),
     ZEEHO_AE5I("极核 AE5i Pro 6.2 寸（实验）", StreamProfile.zeehoAe5i()),
     ZEEHO_SEPLUS("极核 SE+ 5/5.5 寸（实验）", StreamProfile.zeehoSePlus()),
@@ -163,7 +167,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
             name?.matches(Regex("(?i)(?:DIRECT-)?CFMOTO[-_][A-Za-z0-9-]+")) == true
         BENELLI_TRK, BENELLI_552X_2024, VOGE_DS800X, VOGE_SR150C, ZONTES_150D, ZONTES_368E, ZONTES_368G, ZONTES_703RR, QJ_SRT550, KOVE_450RR_HP, KOVE_450RR_MAN_ISLAND_1, KOVE_450R_2024 -> false
         ZXMOTO_820R -> name?.matches(Regex("(?i)(?:iteAP|ZXMOTO-[A-Za-z0-9-]+)")) == true
-        HAOJUE_UFR150_VVL, QJ_SAI_600_RS, KOVE_800X_TRAVEL_2023 -> false
+        HAOJUE_UFR150_VVL, QJ_SAI_600_RS, KOVE_800X_TRAVEL_2023, RONG250 -> false
         IMPORTED -> !name.isNullOrBlank()
         BROWSER, WUYANG_NWT150_PRO_2025 -> false
         else -> DeviceCatalog.ninebotCandidate(name)

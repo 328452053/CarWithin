@@ -152,6 +152,7 @@ internal class EasyConnBleLink(
     private var apInfoSent = false
     private val groupLease = GroupLease()
     private var busyRetries = 0
+    private var groupCleanupRetries = 0
     private var p2pManager: WifiP2pManager? = null
     private var p2pChannel: WifiP2pManager.Channel? = null
     private var receiverRegistered = false
@@ -316,8 +317,13 @@ internal class EasyConnBleLink(
     private fun handleIncoming(chunk: ByteArray) {
         for (frame in assembler.append(chunk)) {
             when (frame.cmd) {
-                EasyConnBleProtocol.CMD_HANDSHAKE_RESP -> {
-                    onLog("亿连 BLE：收到握手响应 (0x59, ${frame.payload.size} 字节)，请求建网 (0x50)")
+                EasyConnBleProtocol.CMD_HANDSHAKE_RESP, EasyConnBleProtocol.CMD_HANDSHAKE_REQ -> {
+                    // 荣250 等仪表用 0x30 原样回 0x30（payload 带自身信息），不认 0x59。
+                    val ip = EasyConnBleProtocol.parseCarIpv4(frame.payload)
+                    onLog(
+                        "亿连 BLE：收到握手响应 (0x${frame.cmd.toString(16)}, ${frame.payload.size} 字节" +
+                            (if (ip != null) "，仪表 ip=$ip" else "") + ")，请求建网 (0x50)",
+                    )
                     onStatus("蓝牙握手成功，正在请求建网…", true)
                     main.removeCallbacks(buildNetRetry)
                     buildNetRetryPending = false
@@ -394,9 +400,59 @@ internal class EasyConnBleLink(
         val channel = p2pChannel ?: return
         manager.requestGroupInfo(channel) { existing ->
             if (closed) return@requestGroupInfo
-            if (existing != null) fail("已有其他 Wi-Fi Direct 连接，请先断开后重试")
-            else createGroupInternal()
+            if (existing == null) {
+                createGroupInternal()
+                return@requestGroupInfo
+            }
+            // 上一次会话留下的组（本应用建的都是 DIRECT-EC-xxxx）不是“其他连接”。
+            val ours = existing.isGroupOwner &&
+                (existing.networkName.orEmpty().startsWith("DIRECT-EC-") ||
+                    groupLease.owns(existing.networkName, existing.passphrase, existing.`interface`))
+            if (!ours) {
+                fail("已有其他 Wi-Fi Direct 连接，请先断开后重试")
+                return@requestGroupInfo
+            }
+            val ssid = existing.networkName.orEmpty()
+            val pwd = existing.passphrase.orEmpty()
+            val iface = existing.`interface`.orEmpty()
+            val adoptable = ssid.isNotEmpty() && pwd.isNotEmpty() && findLocalIpv4(iface) != null
+            if (adoptable) {
+                // 组还在、还是本机当组主：直接沿用，把现有 ssid/密码下发给仪表，比拆了重建更快更稳。
+                onLog("亿连 P2P：沿用上次会话的组 $ssid（iface=$iface，客户端 ${existing.clientList?.size ?: 0} 个），不拆除，直接下发 (0x52)")
+                groupLease.created(ssid, pwd)
+                onGroupUpdated(existing)
+                main.postDelayed({
+                    if (!closed && !apInfoSent) {
+                        onLog("亿连 P2P：沿用组 $ssid 未能下发 AP 信息，改为拆除重建")
+                        groupCleanupRetries = 0
+                        removeGroupThenRebuild()
+                    }
+                }, 5000)
+                return@requestGroupInfo
+            }
+            removeGroupThenRebuild()
         }
+    }
+
+    private fun removeGroupThenRebuild() {
+        val manager = p2pManager ?: return
+        val channel = p2pChannel ?: return
+        if (groupCleanupRetries >= 2) {
+            fail("残留的 Wi-Fi Direct 组无法拆除，请到「Wi-Fi 直连」设置里手动断开后重试，或关闭重开手机 Wi-Fi")
+            return
+        }
+        groupCleanupRetries++
+        onLog("亿连 P2P：拆除残留组（第 $groupCleanupRetries 次）")
+        manager.removeGroup(channel, object : WifiP2pManager.ActionListener {
+            override fun onSuccess() {
+                if (!closed) main.postDelayed({ checkThenCreate() }, 700)
+            }
+
+            override fun onFailure(reason: Int) {
+                onLog("亿连 P2P：拆除残留组失败 reason=$reason")
+                if (!closed) main.postDelayed({ checkThenCreate() }, 900)
+            }
+        })
     }
 
     private fun retryBusy(reason: Int): Boolean {
