@@ -784,11 +784,12 @@ class MainActivity : ComponentActivity() {
                     // input modifiers) so touches pass through to the projection; the 24dp edge strip above
                     // is the only activation area.
                     val railWidth = 4.dp
+                    val railGap = 8.dp
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .fillMaxHeight()
-                            .width(drawerWidth + railWidth)
+                            .width(drawerWidth + railWidth + railGap * 2)
                             .offset {
                                 IntOffset(
                                     (drawerWidthPx * (1f - fullscreenDrawerProgress.value)).roundToInt(),
@@ -800,8 +801,9 @@ class MainActivity : ComponentActivity() {
                         Box(
                             Modifier
                                 .align(Alignment.CenterStart)
+                                .padding(start = railGap)
                                 .width(railWidth)
-                                .height(32.dp)
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(2.dp))
                                 .background(
                                     MaterialTheme.colorScheme.surface.copy(
@@ -902,7 +904,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .safeDrawingPadding()
-                            .padding(end = 12.dp),
+                            .padding(end = 20.dp),
                         enter = fadeIn(tween(200)),
                         exit = fadeOut(tween(300)),
                         label = "CarLife fullscreen guide",
