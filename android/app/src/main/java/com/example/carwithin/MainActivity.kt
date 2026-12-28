@@ -88,6 +88,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Check
@@ -125,6 +126,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.size
@@ -498,8 +500,17 @@ class MainActivity : ComponentActivity() {
         // releasing animates it to the nearest settled state.
         val fullscreenDrawerProgress = remember { Animatable(0f) }
         val fullscreenDrawerScope = rememberCoroutineScope()
+        var fullscreenMenuHint by remember { mutableStateOf(false) }
+        var fullscreenHandleHighlight by remember { mutableStateOf(false) }
         fun setFullscreenMenuOpen(open: Boolean, animate: Boolean = true) {
             fullscreenMenuOpen = open
+            if (open) {
+                fullscreenMenuHint = false
+                // Mark the guide as learned only after the user actually opens the drawer once.
+                navigationPreferences.edit()
+                    .putBoolean("fullscreen_drawer_guide_seen", true)
+                    .apply()
+            }
             fullscreenDrawerScope.launch {
                 if (animate) {
                     fullscreenDrawerProgress.animateTo(
@@ -511,7 +522,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        var fullscreenMenuHint by remember { mutableStateOf(false) }
         var result by remember { mutableStateOf<UpdateResult?>(null) }
         var releaseDetails by remember { mutableStateOf<AndroidReleaseDetails?>(null) }
         var downloadingUpdate by remember { mutableStateOf<Pair<AndroidUpdates.Update, Boolean>?>(null) }
@@ -666,14 +676,24 @@ class MainActivity : ComponentActivity() {
             if (!immersiveFullscreen) {
                 setFullscreenMenuOpen(false, animate = false)
                 fullscreenMenuHint = false
+                fullscreenHandleHighlight = false
                 return@LaunchedEffect
             }
-            if (!navigationPreferences.getBoolean("fullscreen_drawer_hint_seen_v2", false)) {
-                navigationPreferences.edit().putBoolean("fullscreen_drawer_hint_seen_v2", true).apply()
+            fullscreenHandleHighlight = true
+            // The legacy key marked the hint as seen when it merely appeared; treat those users as guided
+            // so they are not shown the full guide again.
+            val guideSeen = navigationPreferences.getBoolean("fullscreen_drawer_guide_seen", false) ||
+                navigationPreferences.getBoolean("fullscreen_drawer_hint_seen_v2", false)
+            if (!guideSeen) {
+                // Showing the guide alone does not mark it seen: if the user leaves without opening the
+                // drawer, show it again on the next fullscreen entry.
                 fullscreenMenuHint = true
-                delay(3_200)
+                delay(5_000)
                 fullscreenMenuHint = false
+            } else {
+                delay(1_800)
             }
+            fullscreenHandleHighlight = false
         }
         val fullscreenLandscape = page == Page.FULLSCREEN && !floatingPreview && service != null && state.width >= state.height
         DisposableEffect(fullscreenLandscape) {
@@ -749,7 +769,41 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
                             },
-                    )
+                    ) {
+                        // Persistent, quiet handle: tap to open the drawer, or keep dragging inside the wider band.
+                        val handleHighlighted = fullscreenHandleHighlight || fullscreenMenuHint
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterEnd)
+                                .width(28.dp)
+                                .height(64.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { setFullscreenMenuOpen(true) },
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Box(
+                                Modifier
+                                    .width(20.dp)
+                                    .height(64.dp)
+                                    .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
+                                    .background(
+                                        MaterialTheme.colorScheme.surface.copy(
+                                            alpha = if (handleHighlighted) 0.92f else 0.42f,
+                                        ),
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                                    contentDescription = "打开全屏菜单",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
                     BackHandler(enabled = fullscreenMenuOpen) { setFullscreenMenuOpen(false) }
                     if (fullscreenDrawerProgress.value > 0f || fullscreenMenuOpen) {
                         Box(
@@ -856,17 +910,44 @@ class MainActivity : ComponentActivity() {
                     }
                     AnimatedVisibility(
                         visible = fullscreenMenuHint,
-                        modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 28.dp),
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .safeDrawingPadding()
+                            .padding(end = 28.dp),
                         enter = fadeIn(tween(200)),
                         exit = fadeOut(tween(300)),
-                        label = "CarLife fullscreen hint",
+                        label = "CarLife fullscreen guide",
                     ) {
-                        Text("从屏幕右侧边缘向左滑，打开全屏菜单",
-                            modifier = Modifier
-                                .background(UiColor.Black.copy(alpha = 0.74f), RoundedCornerShape(20.dp))
-                                .padding(horizontal = 18.dp, vertical = 10.dp),
-                            color = UiColor.White,
-                            style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            Modifier
+                                .widthIn(max = 230.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.92f),
+                                    RoundedCornerShape(14.dp),
+                                )
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Column {
+                                Text(
+                                    "点这里打开全屏菜单",
+                                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    "也可从右缘向左滑动",
+                                    color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.78f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.inverseOnSurface,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
                 }
             }
