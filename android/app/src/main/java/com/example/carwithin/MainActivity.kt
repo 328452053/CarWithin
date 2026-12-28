@@ -14,15 +14,11 @@ import android.content.ServiceConnection
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
-import android.graphics.Bitmap
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.view.PixelCopy
+import android.graphics.SurfaceTexture
+import android.view.TextureView
 import android.view.ViewConfiguration
 import kotlin.math.abs
-import android.view.SurfaceHolder
-import android.view.SurfaceView
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -2644,7 +2640,7 @@ private class PreviewView(
     private val fullAmapEnabled: () -> Boolean,
     private val openAmap: () -> Unit,
 ) :
-    SurfaceView(context), SurfaceHolder.Callback {
+    TextureView(context), TextureView.SurfaceTextureListener {
     private var surface: android.view.Surface? = null
     private var dragging = false
     private var lastX = 0f
@@ -2652,26 +2648,32 @@ private class PreviewView(
     private var dockDown: Pair<Float, Float>? = null
     private var gesture = 0
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private val ui = Handler(Looper.getMainLooper())
 
     init {
-        holder.addCallback(this)
+        surfaceTextureListener = this
         contentDescription = "CarLife 画面与触控区域"
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        surface = holder.surface
-        service.attachPreview(holder.surface)
+    override fun onSurfaceTextureAvailable(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+        val next = android.view.Surface(surfaceTexture)
+        surface = next
+        service.attachPreview(next)
     }
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+    override fun onSurfaceTextureSizeChanged(surfaceTexture: SurfaceTexture, width: Int, height: Int) = Unit
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
+    override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
         gesture++
         cancelTouch()
-        surface?.let(service::detachPreview)
+        surface?.let { current ->
+            service.detachPreview(current)
+            current.release()
+        }
         surface = null
+        return true
     }
+
+    override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) = Unit
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
@@ -2739,19 +2741,16 @@ private class PreviewView(
 
         val serial = gesture
         // Scale the whole video frame first. The decoder buffer size can differ from the view size.
-        val pixels = Bitmap.createBitmap(320, 150, Bitmap.Config.ARGB_8888)
-        try {
-            PixelCopy.request(this, pixels, { result ->
-                val isAmap = result == PixelCopy.SUCCESS && AmapDock.matches(
-                    pixels.getPixel(7, 40), pixels.getPixel(10, 44), pixels.getPixel(12, 46))
-                pixels.recycle()
-                if (gesture == serial && isAttachedToWindow && service.state.value.pictureReady) {
-                    if (isAmap && fullAmapEnabled()) openAmap() else forward()
-                }
-            }, ui)
-        } catch (_: IllegalArgumentException) {
-            pixels.recycle()
+        val pixels = runCatching { getBitmap(320, 150) }.getOrNull()
+        if (pixels == null) {
             forward()
+            return
+        }
+        val isAmap = AmapDock.matches(
+            pixels.getPixel(7, 40), pixels.getPixel(10, 44), pixels.getPixel(12, 46))
+        pixels.recycle()
+        if (gesture == serial && isAttachedToWindow && service.state.value.pictureReady) {
+            if (isAmap && fullAmapEnabled()) openAmap() else forward()
         }
     }
 
