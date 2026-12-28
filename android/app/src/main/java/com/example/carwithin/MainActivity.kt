@@ -88,7 +88,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Check
@@ -769,41 +768,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                 )
                             },
-                    ) {
-                        // Persistent, quiet handle: tap to open the drawer, or keep dragging inside the wider band.
-                        val handleHighlighted = fullscreenHandleHighlight || fullscreenMenuHint
-                        Box(
-                            Modifier
-                                .align(Alignment.CenterEnd)
-                                .width(28.dp)
-                                .height(64.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { setFullscreenMenuOpen(true) },
-                            contentAlignment = Alignment.CenterEnd,
-                        ) {
-                            Box(
-                                Modifier
-                                    .width(20.dp)
-                                    .height(64.dp)
-                                    .clip(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp))
-                                    .background(
-                                        MaterialTheme.colorScheme.surface.copy(
-                                            alpha = if (handleHighlighted) 0.92f else 0.42f,
-                                        ),
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                                    contentDescription = "打开全屏菜单",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                        }
-                    }
+                    )
                     BackHandler(enabled = fullscreenMenuOpen) { setFullscreenMenuOpen(false) }
                     if (fullscreenDrawerProgress.value > 0f || fullscreenMenuOpen) {
                         Box(
@@ -814,97 +779,122 @@ class MainActivity : ComponentActivity() {
                                 .pointerInput(Unit) { detectTapGestures { setFullscreenMenuOpen(false) } },
                         )
                     }
-                    // Offset (not graphicsLayer translation) keeps hit testing aligned with the visible drawer.
-                    Surface(
+                    // Drawer and rail indicator share one container, offset by the same drawer progress so
+                    // the rail travels with the drawer in the same layout pass. The rail is draw-only (no
+                    // input modifiers) so touches pass through to the projection; the 24dp edge strip above
+                    // is the only activation area.
+                    val railWidth = 24.dp
+                    val railSlot = railWidth + 8.dp
+                    Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .fillMaxHeight()
-                            .width(drawerWidth)
+                            .width(drawerWidth + railSlot)
                             .offset {
                                 IntOffset(
                                     (drawerWidthPx * (1f - fullscreenDrawerProgress.value)).roundToInt(),
                                     0,
                                 )
-                            }
-                            .systemGestureExclusion()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {},
-                            )
-                            .pointerInput(drawerWidthPx) {
-                                var drag = 0f
-                                var startProgress = 1f
-                                var snapJob: Job? = null
-                                detectHorizontalDragGestures(
-                                    onDragStart = {
-                                        drag = 0f
-                                        startProgress = fullscreenDrawerProgress.value
-                                    },
-                                    onHorizontalDrag = { change, dragAmount ->
-                                        drag += dragAmount
-                                        if (drag > 0f) change.consume()
-                                        snapJob?.cancel()
-                                        snapJob = fullscreenDrawerScope.launch {
-                                            fullscreenDrawerProgress.snapTo(
-                                                (startProgress - drag / drawerWidthPx).coerceIn(0f, 1f),
-                                            )
-                                        }
-                                    },
-                                    onDragEnd = {
-                                        snapJob?.cancel()
-                                        setFullscreenMenuOpen(drag < closeThreshold)
-                                    },
-                                    onDragCancel = {
-                                        snapJob?.cancel()
-                                        setFullscreenMenuOpen(true)
-                                    },
-                                )
                             },
-                        color = MaterialTheme.colorScheme.surface,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
-                        tonalElevation = 0.dp,
-                        shadowElevation = 12.dp,
                     ) {
-                        Column(
+                        val railHighlighted = fullscreenHandleHighlight || fullscreenMenuHint
+                        Box(
                             Modifier
-                                .fillMaxSize()
-                                .safeDrawingPadding()
-                                .verticalScroll(rememberScrollState())
-                                .padding(vertical = 8.dp),
+                                .align(Alignment.CenterStart)
+                                .width(railWidth)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(
+                                    MaterialTheme.colorScheme.surface.copy(
+                                        alpha = if (railHighlighted) 0.88f else 0.48f,
+                                    ),
+                                ),
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .width(drawerWidth)
+                                .systemGestureExclusion()
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    onClick = {},
+                                )
+                                .pointerInput(drawerWidthPx) {
+                                    var drag = 0f
+                                    var startProgress = 1f
+                                    var snapJob: Job? = null
+                                    detectHorizontalDragGestures(
+                                        onDragStart = {
+                                            drag = 0f
+                                            startProgress = fullscreenDrawerProgress.value
+                                        },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            drag += dragAmount
+                                            if (drag > 0f) change.consume()
+                                            snapJob?.cancel()
+                                            snapJob = fullscreenDrawerScope.launch {
+                                                fullscreenDrawerProgress.snapTo(
+                                                    (startProgress - drag / drawerWidthPx).coerceIn(0f, 1f),
+                                                )
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            snapJob?.cancel()
+                                            setFullscreenMenuOpen(drag < closeThreshold)
+                                        },
+                                        onDragCancel = {
+                                            snapJob?.cancel()
+                                            setFullscreenMenuOpen(true)
+                                        },
+                                    )
+                                },
+                            color = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                            tonalElevation = 0.dp,
+                            shadowElevation = 12.dp,
                         ) {
-                            Setting(
-                                ImageVector.vectorResource(R.drawable.ic_fullscreen_exit),
-                                Blue,
-                                "退出全屏",
-                                chevron = false,
+                            Column(
+                                Modifier
+                                    .fillMaxSize()
+                                    .safeDrawingPadding()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(vertical = 8.dp),
                             ) {
-                                setFullscreenMenuOpen(false)
-                                back()
-                            }
-                            Rule()
-                            if (state.carLifeRunning && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
                                 Setting(
-                                    ImageVector.vectorResource(R.drawable.ic_pip),
-                                    Indigo,
-                                    "悬浮窗",
+                                    ImageVector.vectorResource(R.drawable.ic_fullscreen_exit),
+                                    Blue,
+                                    "退出全屏",
                                     chevron = false,
                                 ) {
                                     setFullscreenMenuOpen(false)
-                                    openFloatingWindow(state)
+                                    back()
                                 }
                                 Rule()
-                            }
-                            Setting(
-                                ImageVector.vectorResource(R.drawable.ic_stop_carlife),
-                                Red,
-                                "停止 CarLife",
-                                chevron = false,
-                            ) {
-                                setFullscreenMenuOpen(false)
-                                service.stopCarLife()
-                                back()
+                                if (state.carLifeRunning && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                                    Setting(
+                                        ImageVector.vectorResource(R.drawable.ic_pip),
+                                        Indigo,
+                                        "悬浮窗",
+                                        chevron = false,
+                                    ) {
+                                        setFullscreenMenuOpen(false)
+                                        openFloatingWindow(state)
+                                    }
+                                    Rule()
+                                }
+                                Setting(
+                                    ImageVector.vectorResource(R.drawable.ic_stop_carlife),
+                                    Red,
+                                    "停止 CarLife",
+                                    chevron = false,
+                                ) {
+                                    setFullscreenMenuOpen(false)
+                                    service.stopCarLife()
+                                    back()
+                                }
                             }
                         }
                     }
@@ -913,7 +903,7 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .safeDrawingPadding()
-                            .padding(end = 28.dp),
+                            .padding(end = 38.dp),
                         enter = fadeIn(tween(200)),
                         exit = fadeOut(tween(300)),
                         label = "CarLife fullscreen guide",
@@ -931,12 +921,12 @@ class MainActivity : ComponentActivity() {
                         ) {
                             Column {
                                 Text(
-                                    "点这里打开全屏菜单",
+                                    "从右缘向左滑动",
                                     color = MaterialTheme.colorScheme.inverseOnSurface,
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                                 Text(
-                                    "也可从右缘向左滑动",
+                                    "打开全屏菜单",
                                     color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.78f),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
