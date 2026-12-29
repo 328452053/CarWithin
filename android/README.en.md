@@ -5,6 +5,15 @@
 CarWithin receives the system CarLife interface on the same Android phone and provides local preview, touch input, and Wi-Fi Direct projection to compatible dashboards.
 
 
+## Changes in 1.4.1
+
+- Added experimental presets for the 2025 Wuyang Honda NWT150 Pro (compatibility mode), the 5-inch CFMOTO 800NK Standard and the 2026 Zontes 175V.
+- Added experimental profiles for the Kove 650 (ITY H.264), 450RR Man Island II (Erya JPEG) and 2024 800X Touring.
+- The Zontes 703RR has an experimental active heartbeat preset. If the original profile stays on the QR screen or disconnects, try the new preset and copy the diagnostics.
+- If no compatible CarLife host is installed, the app offers to open the app store for Baidu CarLife+.
+- Reduced projection delay after the screen turns off on affected phones. Huawei and HONOR users can open instructions for allowing background activity.
+- Fixed some short navigation prompts failing to play on Android 8–11.
+
 ## Changes in 1.4.0
 
 - Copy a summary from Settings → Diagnostics and experiments → Connection log to see the connection stage, handshake, first CarLife frame, dashboard response, frame submission and most recent media and navigation outputs. Check the dashboard itself to confirm the picture. Shared protocol errors no longer name an unrelated brand.
@@ -37,7 +46,9 @@ Stop projection and open Settings → Vehicle presets. Import a file or GitHub l
 
 ## Download and install
 
-The current public version is **1.4.0 (build 15)**. Download and open the APK, then follow the Android installation prompts. The minimum installation target is Android 8.0 (API 26). Same-phone CarLife can use OPPO Car+, Xiaomi CarWith, vivo Jovi InCar, or standalone Baidu CarLife+. Projection, music playback, and restart recovery were previously tested with a Redmi K30 5G on Android 13, standalone Baidu CarLife+ 8.9.5, and a standard 5-inch Ninebot dashboard. Other combinations require device testing. [Download the APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0.apk) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.0)
+The current public version is **1.4.1 (build 16)**. Download and open the APK, then follow the Android installation prompts. The minimum installation target is Android 8.0 (API 26). Same-phone CarLife can use OPPO Car+, Xiaomi CarWith, vivo Jovi InCar, or standalone Baidu CarLife+. Projection, music playback, and restart recovery were previously tested with a Redmi K30 5G on Android 13, standalone Baidu CarLife+ 8.9.5, and a standard 5-inch Ninebot dashboard. Other combinations require device testing. [Download the APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1.apk) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.1)
+
+On Huawei or HONOR phones, if the dashboard stops refreshing with the app in the background or the screen off, open the instructions on the home screen. In App launch settings, allow background activity for CarWithin and the CarLife host.
 
 If a public version is installed, open Settings → About → Check for updates or install this APK over it. The app checks both standalone Android releases and shared releases with Android update metadata. Download and install verifies the package before Android asks for confirmation. Quark downloads open externally.
 
@@ -155,7 +166,7 @@ In Settings → Battery & BMS, scan for a device, configure the battery card, or
 
 ## Build from source
 
-To reproduce the public APK, get the source from the `android-v1.4.0` tag and open its `android/` directory in Android Studio with JDK 21 and Android SDK 37. On the first build, the Gradle Wrapper downloads its configured Gradle version and dependencies. [Tagged source](https://github.com/xmz28/CarWithin/tree/android-v1.4.0/android) · [Source ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0-source.zip)
+To reproduce the public APK, get the source from the `android-v1.4.1` tag and open its `android/` directory in Android Studio with JDK 21 and Android SDK 37. On the first build, the Gradle Wrapper downloads its configured Gradle version and dependencies. [Tagged source](https://github.com/xmz28/CarWithin/tree/android-v1.4.1/android) · [Source ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1-source.zip)
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug
@@ -163,4 +174,4 @@ To reproduce the public APK, get the source from the `android-v1.4.0` tag and op
 
 Use gradlew.bat on Windows. The Debug APK is under app/build/outputs/apk/debug/. Sign distributable builds with your own release key. Version name and build number are defined in app/build.gradle.kts.
 
-The project is distributed under the repository's [AGPL-3.0](../LICENSE). See the [Android third-party notices](https://github.com/xmz28/CarWithin/blob/android-v1.4.0/android/THIRD_PARTY_NOTICES.md).
+The project is distributed under the repository's [AGPL-3.0](../LICENSE). See the [Android third-party notices](https://github.com/xmz28/CarWithin/blob/android-v1.4.1/android/THIRD_PARTY_NOTICES.md).

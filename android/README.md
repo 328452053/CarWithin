@@ -5,6 +5,15 @@
 CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手机预览、触控回传和 Wi-Fi Direct 仪表投屏。
 
 
+## 1.4.1 更新
+
+- 新增五羊本田 NWT150 Pro 2025 兼容档、春风 800NK 标准版 5 寸和升仕 175V 2026 款实验档。
+- 新增凯越 650 ITY H.264、450RR 曼岛Ⅱ Erya JPEG、800X 24 款旅行版实验档。
+- 升仕 703RR 新增主动心跳实验档。原档停在二维码页或出画后断开时，可切换对照并复制连接诊断。
+- 缺少兼容车联组件时会提示安装百度 CarLife+，可从应用内打开应用市场。
+- 改善部分手机息屏后仪表画面严重延迟的问题，荣耀和华为手机可在应用内查看后台设置说明。
+- 修复 Android 8–11 上部分短导航提示音不播放的问题。
+
 ## 1.4.0 更新
 
 - 「设置 → 诊断与实验 → 连接日志」可复制诊断摘要，查看仪表连接、握手、CarLife 首帧、仪表反馈和画面提交进度，以及媒体和导航最近的输出设备类型。画面已提交时仍需查看实车屏幕。修正部分车型报错时误报其他品牌的问题。
@@ -39,7 +48,9 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 
 ## 下载与安装
 
-当前公开版本为 **1.4.0（构建 15）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。此前在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.0)
+当前公开版本为 **1.4.1（构建 16）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。此前在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.4.1)
+
+荣耀或华为手机退到后台或息屏后若画面停止刷新，可点首页的设置说明，在系统「应用启动管理」里为 CarWithin 和车联组件分别开启「允许后台活动」。
 
 已安装公开版的用户可从「设置 → 关于 → 检查更新」升级，也可以下载本页 APK 覆盖安装。应用支持检查独立 Android Release 和含 Android 清单的双端 Release。点「下载并安装」后，应用会校验安装包，再由 Android 确认安装。夸克入口会跳转到外部下载页面。
 
@@ -197,7 +208,7 @@ BMS 继续仅读取数据。1.0.10 完善部分设备的保护、告警及 MOS �
 
 ## 从源码构建
 
-复现公开 APK 时，从 `android-v1.4.0` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.4.0/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.0/CarWithin-Android-1.4.0-source.zip)
+复现公开 APK 时，从 `android-v1.4.1` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.4.1/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.4.1/CarWithin-Android-1.4.1-source.zip)
 
 ```powershell
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug
@@ -205,4 +216,4 @@ BMS 继续仅读取数据。1.0.10 完善部分设备的保护、告警及 MOS �
 
 Linux 或 macOS 使用 ./gradlew，参数相同。Debug APK 位于 app/build/outputs/apk/debug/。正式发行包使用发布者自己的发行签名；应用版本和构建号定义在 app/build.gradle.kts。
 
-代码按仓库的 [AGPL-3.0](../LICENSE) 发布。复用模块和第三方文本见 [Android 第三方声明](https://github.com/xmz28/CarWithin/blob/android-v1.4.0/android/THIRD_PARTY_NOTICES.md)。
+代码按仓库的 [AGPL-3.0](../LICENSE) 发布。复用模块和第三方文本见 [Android 第三方声明](https://github.com/xmz28/CarWithin/blob/android-v1.4.1/android/THIRD_PARTY_NOTICES.md)。
