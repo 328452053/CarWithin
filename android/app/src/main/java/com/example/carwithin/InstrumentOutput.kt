@@ -16,10 +16,6 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     VOGE_250RR("无极 250RR（实验）", StreamProfile.easyConn(800, 480, 30, 3500000, StreamProfile.Transport.VOGE_PXC)),
     TAILING_SEVEN("台铃 7 寸（实验）", StreamProfile.easyConn(1024, 600, 30, 4000000, StreamProfile.Transport.TAILING_SEVEN)),
     TAILING("台铃 4.3 寸", StreamProfile.tailing43()),
-    // 荣250：与凯越「亿连仪表」同一套链路 —— 仪表蓝牙配网、手机建 P2P 组、
-    // 10922/10930 控制 + 0x10450 对时，画布用地块原生 800×608。
-    RONG250("24款荣250豪华版",
-        StreamProfile.easyConn(800, 608, 30, 3500000, StreamProfile.Transport.EASYCONN_BLE_TCP)),
     ZEEHO("极核 6.2 寸", StreamProfile.zeeho62()),
     ZEEHO_AE5I("极核 AE5i Pro 6.2 寸（实验）", StreamProfile.zeehoAe5i()),
     ZEEHO_SEPLUS("极核 SE+ 5/5.5 寸（实验）", StreamProfile.zeehoSePlus()),
@@ -116,7 +112,9 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         StreamProfile.easyConn(800, 368, 30, 3500000, StreamProfile.Transport.ZONTES_175V_TCP)),
     KOVE_650("凯越 650 ITY H.264（实验）", StreamProfile.kove650()),
     KOVE_450RR_ERYA("凯越 450RR 曼岛Ⅱ Erya JPEG（实验）", StreamProfile.kove450Erya()),
-    KOVE_800X_TRAVEL_2024("凯越 800X 24 款旅行版（实验）", StreamProfile.kove24Travel(), byteCatBLE = true);
+    KOVE_800X_TRAVEL_2024("凯越 800X 24 款旅行版（实验）", StreamProfile.kove24Travel(), byteCatBLE = true),
+    RONG250("荣 250 豪华版（2024 款，实验）",
+        StreamProfile.easyConn(800, 608, 30, 3500000, StreamProfile.Transport.EASYCONN_BLE_TCP));
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
@@ -125,6 +123,9 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     val thinkerRideKey get() = if (this == KOVE_800X_TRAVEL_2024) "kove24" else "thinkerride"
     val usesThinkerRide get() = profile?.thinkerRide() == true
     val usesEasyConnBle get() = profile?.easyConnBle() == true
+    val easyConnBleKey get() = if (this == RONG250) "rong250_ble" else "easyconn_ble"
+    fun acceptsBleHandshake(cmd: Int) = usesEasyConnBle &&
+        (cmd == EasyConnBleProtocol.CMD_HANDSHAKE_RESP || this == RONG250 && cmd == EasyConnBleProtocol.CMD_HANDSHAKE_REQ)
     val is500rr get() = profile?.zxmoto500rr() == true
     val preferGateway get() = this == VOGE_250RR || profile?.legacyPxc() == true || is500rr || this == GAOKIN_STORR500 || this == VOGE_DS625X_2026
     val usesManualGateway get() = preferGateway || this == HAOJUE_UFR150_VVL ||
