@@ -180,6 +180,7 @@ private val instrumentBrands = listOf(
         InstrumentModel.KOVE_450RR_ERYA, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450R_2024, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450_RALLY, InstrumentModel.KOVE_800X, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_800X_TRAVEL_2023,
         InstrumentModel.KOVE_800X_TRAVEL_2024),
     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
+    "荣 250" to listOf(InstrumentModel.RONG250),
 )
 
 class MainActivity : ComponentActivity() {
