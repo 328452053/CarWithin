@@ -45,7 +45,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -75,6 +78,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -126,6 +130,7 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -2310,28 +2315,70 @@ class MainActivity : ComponentActivity() {
         // releasing animates it to the nearest settled state.
         val fullscreenDrawerProgress = remember { Animatable(0f) }
         val fullscreenDrawerScope = rememberCoroutineScope()
-        fun setFullscreenMenuOpen(open: Boolean, animate: Boolean = true) {
-            fullscreenMenuOpen = open
-            fullscreenDrawerScope.launch {
-                if (animate) {
-                    fullscreenDrawerProgress.animateTo(
-                        if (open) 1f else 0f,
-                        tween(if (open) 220 else 180, easing = FastOutSlowInEasing),
-                    )
-                } else {
-                    fullscreenDrawerProgress.snapTo(if (open) 1f else 0f)
-                }
-            }
-        }
         var fullscreenMenuHint by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            if (!navigationPreferences.getBoolean("fullscreen_drawer_hint_seen_v2", false)) {
-                navigationPreferences.edit().putBoolean("fullscreen_drawer_hint_seen_v2", true).apply()
-                fullscreenMenuHint = true
-                delay(3_200)
+        var fullscreenHandleHighlight by remember { mutableStateOf(false) }
+        fun setFullscreenMenuOpen(open: Boolean) {
+            fullscreenMenuOpen = open
+            if (open) {
                 fullscreenMenuHint = false
+                // Mark the guide as learned only after the user actually opens the drawer once.
+                navigationPreferences.edit()
+                    .putBoolean("fullscreen_drawer_guide_seen", true)
+                    .apply()
+            }
+            fullscreenDrawerScope.launch {
+                fullscreenDrawerProgress.animateTo(
+                    if (open) 1f else 0f,
+                    tween(if (open) 220 else 180, easing = FastOutSlowInEasing),
+                )
             }
         }
+
+        LaunchedEffect(Unit) {
+            // Old versions recorded that a hint was shown, even when the drawer stayed closed.
+            val learned = navigationPreferences.getBoolean("fullscreen_drawer_guide_seen", false)
+            fullscreenHandleHighlight = true
+            fullscreenMenuHint = !learned
+            delay(if (learned) 1800L else 5000L)
+            fullscreenMenuHint = false
+            fullscreenHandleHighlight = false
+        }
+        FullscreenDrawerOverlay(
+            state = state,
+            drawerProgress = fullscreenDrawerProgress,
+            menuOpen = fullscreenMenuOpen,
+            hintVisible = fullscreenMenuHint,
+            highlighted = fullscreenHandleHighlight,
+            onOpen = { setFullscreenMenuOpen(true) },
+            onDismissHint = { fullscreenMenuHint = false },
+            onClose = { setFullscreenMenuOpen(false) },
+            onExit = onBack,
+            onPip = onPip,
+            onStop = {
+                service.stopCarLife()
+                onBack()
+            },
+        )
+    }
+
+    @Composable
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    private fun FullscreenDrawerOverlay(
+        state: ProjectionState,
+        drawerProgress: Animatable<Float, AnimationVector1D>,
+        menuOpen: Boolean,
+        hintVisible: Boolean,
+        highlighted: Boolean,
+        onOpen: () -> Unit,
+        onDismissHint: () -> Unit,
+        onClose: () -> Unit,
+        onExit: () -> Unit,
+        onPip: () -> Unit,
+        onStop: () -> Unit,
+    ) {
+        val scope = rememberCoroutineScope()
+        // Root-level overlay with a higher zIndex than the preview (and shared preview host) so the
+        // drawer and guide stay above the projection surface in fullscreen.
         BoxWithConstraints(Modifier.fillMaxSize().zIndex(3f)) {
             val drawerWidth = (maxWidth * 0.38f).coerceAtMost(360.dp)
                 .coerceAtLeast(minOf(280.dp, maxWidth * 0.86f))
@@ -2354,14 +2401,14 @@ class MainActivity : ComponentActivity() {
                         detectHorizontalDragGestures(
                             onDragStart = {
                                 drag = 0f
-                                startProgress = fullscreenDrawerProgress.value
+                                startProgress = drawerProgress.value
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 drag += dragAmount
                                 change.consume()
                                 snapJob?.cancel()
-                                snapJob = fullscreenDrawerScope.launch {
-                                    fullscreenDrawerProgress.snapTo(
+                                snapJob = scope.launch {
+                                    drawerProgress.snapTo(
                                         (startProgress - drag / drawerWidthPx).coerceIn(0f, 1f),
                                     )
                                 }
@@ -2369,123 +2416,181 @@ class MainActivity : ComponentActivity() {
                             onDragEnd = {
                                 snapJob?.cancel()
                                 if (drag <= -openThreshold) {
-                                    fullscreenMenuHint = false
-                                    setFullscreenMenuOpen(true)
+                                    onDismissHint()
+                                    onOpen()
                                 } else {
-                                    setFullscreenMenuOpen(false)
+                                    onClose()
                                 }
                             },
                             onDragCancel = {
                                 snapJob?.cancel()
-                                setFullscreenMenuOpen(false)
+                                onClose()
                             },
                         )
                     },
             )
-            BackHandler(enabled = fullscreenMenuOpen) { setFullscreenMenuOpen(false) }
-            if (fullscreenDrawerProgress.value > 0f || fullscreenMenuOpen) {
+            BackHandler(enabled = menuOpen) { onClose() }
+            if (drawerProgress.value > 0f || menuOpen) {
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer { alpha = fullscreenDrawerProgress.value * 0.45f }
+                        .graphicsLayer { alpha = drawerProgress.value * 0.45f }
                         .background(UiColor.Black)
-                        .pointerInput(Unit) { detectTapGestures { setFullscreenMenuOpen(false) } },
+                        .pointerInput(Unit) { detectTapGestures { onClose() } },
                 )
             }
-            // Offset (not graphicsLayer translation) keeps hit testing aligned with the visible drawer.
-            Surface(
+            // Drawer and rail indicator share one container, offset by the same drawer progress so
+            // the rail travels with the drawer in the same layout pass. The rail is draw-only (no
+            // input modifiers) so touches pass through to the projection; the 24dp edge strip above
+            // is the only activation area.
+            val railWidth = 4.dp
+            val railGap = 8.dp
+            Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .fillMaxHeight()
-                    .width(drawerWidth)
+                    .width(drawerWidth + railWidth + railGap * 2)
                     .offset {
                         IntOffset(
-                            (drawerWidthPx * (1f - fullscreenDrawerProgress.value)).roundToInt(),
+                            (drawerWidthPx * (1f - drawerProgress.value)).roundToInt(),
                             0,
                         )
-                    }
-                    .systemGestureExclusion()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    )
-                    .pointerInput(drawerWidthPx) {
-                        var drag = 0f
-                        var startProgress = 1f
-                        var snapJob: Job? = null
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                drag = 0f
-                                startProgress = fullscreenDrawerProgress.value
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                drag += dragAmount
-                                if (drag > 0f) change.consume()
-                                snapJob?.cancel()
-                                snapJob = fullscreenDrawerScope.launch {
-                                    fullscreenDrawerProgress.snapTo(
-                                        (startProgress - drag / drawerWidthPx).coerceIn(0f, 1f),
-                                    )
-                                }
-                            },
-                            onDragEnd = {
-                                snapJob?.cancel()
-                                setFullscreenMenuOpen(drag < closeThreshold)
-                            },
-                            onDragCancel = {
-                                snapJob?.cancel()
-                                setFullscreenMenuOpen(true)
-                            },
-                        )
                     },
-                color = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
-                tonalElevation = 3.dp,
-                shadowElevation = 12.dp,
             ) {
-                Column(
+                val railHighlighted = highlighted || hintVisible
+                Box(
                     Modifier
-                        .fillMaxSize()
-                        .safeDrawingPadding()
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 8.dp),
+                        .align(Alignment.CenterStart)
+                        .padding(start = railGap)
+                        .width(railWidth)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            MaterialTheme.colorScheme.surface.copy(
+                                alpha = if (railHighlighted) 0.88f else 0.48f,
+                            ),
+                        ),
+                )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(drawerWidth)
+                        .systemGestureExclusion()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        )
+                        .pointerInput(drawerWidthPx) {
+                            var drag = 0f
+                            var startProgress = 1f
+                            var snapJob: Job? = null
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    drag = 0f
+                                    startProgress = drawerProgress.value
+                                },
+                                onHorizontalDrag = { change, dragAmount ->
+                                    drag += dragAmount
+                                    if (drag > 0f) change.consume()
+                                    snapJob?.cancel()
+                                    snapJob = scope.launch {
+                                        drawerProgress.snapTo(
+                                            (startProgress - drag / drawerWidthPx).coerceIn(0f, 1f),
+                                        )
+                                    }
+                                },
+                                onDragEnd = {
+                                    snapJob?.cancel()
+                                    if (drag < closeThreshold) onOpen() else onClose()
+                                },
+                                onDragCancel = {
+                                    snapJob?.cancel()
+                                    onOpen()
+                                },
+                            )
+                        },
+                    color = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+                    tonalElevation = 0.dp,
+                    shadowElevation = 12.dp,
                 ) {
-                    FullscreenDrawerAction("退出全屏") {
-                        setFullscreenMenuOpen(false)
-                        onBack()
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                        modifier = Modifier.padding(horizontal = 16.dp))
-                    if (state.carLifeRunning && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
-                        FullscreenDrawerAction("悬浮窗") {
-                            setFullscreenMenuOpen(false)
-                            onPip()
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
+                            .safeDrawingPadding()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp),
+                    ) {
+                        Setting(
+                            ImageVector.vectorResource(R.drawable.ic_fullscreen_exit),
+                            Blue,
+                            "退出全屏",
+                            chevron = false,
+                        ) { onExit() }
+                        Rule()
+                        if (state.carLifeRunning && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
+                            Setting(
+                                ImageVector.vectorResource(R.drawable.ic_pip),
+                                Indigo,
+                                "悬浮窗",
+                                chevron = false,
+                            ) { onPip() }
+                            Rule()
                         }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                            modifier = Modifier.padding(horizontal = 16.dp))
-                    }
-                    FullscreenDrawerAction("停止 CarLife", danger = true) {
-                        setFullscreenMenuOpen(false)
-                        service.stopCarLife()
-                        onBack()
+                        Setting(
+                            ImageVector.vectorResource(R.drawable.ic_stop_carlife),
+                            Red,
+                            "停止 CarLife",
+                            chevron = false,
+                        ) { onStop() }
                     }
                 }
             }
             AnimatedVisibility(
-                visible = fullscreenMenuHint,
-                modifier = Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 28.dp),
+                visible = hintVisible,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .windowInsetsPadding(WindowInsets.systemBarsIgnoringVisibility)
+                    .safeDrawingPadding()
+                    .padding(end = 20.dp),
                 enter = fadeIn(tween(200)),
                 exit = fadeOut(tween(300)),
-                label = "CarLife fullscreen hint",
+                label = "CarLife fullscreen guide",
             ) {
-                Text("从屏幕右侧边缘向左滑，打开全屏菜单",
-                    modifier = Modifier
-                        .background(UiColor.Black.copy(alpha = 0.74f), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    color = UiColor.White,
-                    style = MaterialTheme.typography.bodyMedium)
+                Row(
+                    Modifier
+                        .widthIn(max = 230.dp)
+                        .background(
+                            MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.92f),
+                            RoundedCornerShape(14.dp),
+                        )
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Column {
+                        Text(
+                            "从右缘向左滑动",
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Text(
+                            "打开全屏菜单",
+                            color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.78f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Icon(
+                        Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.inverseOnSurface,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
@@ -2665,24 +2770,6 @@ private val Red = UiColor(0xFFBA3650)
 private val Purple = UiColor(0xFF9E33B7)
 private val Green = UiColor(0xFF357E46)
 private val Gray = UiColor(0xFF686870)
-
-@Composable
-private fun FullscreenDrawerAction(label: String, danger: Boolean = false, onClick: () -> Unit) {
-    TextButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-        shape = RoundedCornerShape(0.dp),
-        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
-    ) {
-        Text(
-            label,
-            modifier = Modifier.weight(1f),
-            color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Start,
-            style = MaterialTheme.typography.bodyLarge,
-        )
-    }
-}
 
 @Composable
 private fun NavigationButton(
