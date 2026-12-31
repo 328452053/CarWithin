@@ -2534,11 +2534,28 @@ class MainActivity : ComponentActivity() {
             modifier = modifier.border(1.dp, border, radius)
         }
 
+        var generation by remember(service) { mutableStateOf(0) }
+        LaunchedEffect(service, resumed, slot.active, slot.present, slot.kind, homeScroll, viewport, bounds) {
+            if (!resumed || !slot.active || !slot.present) return@LaunchedEffect
+            val guard = PreviewStallGuard()
+            while (true) {
+                val scroll = homeScroll?.value ?: 0
+                val visible = viewport == null || bounds.translate(0f, -scroll.toFloat()).overlaps(viewport)
+                val sample = if (visible && service.state.value.pictureReady) service.previewProgress() else null
+                if (guard.sample(sample)) {
+                    android.util.Log.i("CarWithinPreview", "接收持续但预览停滞，重建本机预览")
+                    generation++
+                }
+                delay(750)
+            }
+        }
         Box(modifier) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { previewView(it, service) },
-            )
+            androidx.compose.runtime.key(service, generation) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { previewView(it, service) },
+                )
+            }
             val card by service.batteryCard.frame.collectAsState()
             BatteryOverlay(card, Modifier.fillMaxSize())
         }

@@ -9,6 +9,29 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PreviewHostStateTest {
+    @Test fun stallOnlyRecreatesOnceUntilFramesResume() {
+        val guard = PreviewStallGuard()
+        val session = Any()
+        for (i in 0L..12L) {
+            assertEquals(i == 3L, guard.sample(PreviewProgress(session, 15 * i, 4)))
+        }
+        for (i in 13L..17L) {
+            assertEquals(i == 16L, guard.sample(PreviewProgress(session, 15 * i, 6)))
+        }
+    }
+
+    @Test fun hiddenPreviewNetworkPauseAndNewSessionResetSamples() {
+        val guard = PreviewStallGuard()
+        val a = Any()
+        val b = Any()
+        for (i in 1L..3L) assertFalse(guard.sample(PreviewProgress(a, i, 1)))
+        assertFalse(guard.sample(null))
+        for (i in 4L..6L) assertFalse(guard.sample(PreviewProgress(a, i, 1)))
+        for (i in 7L..9L) assertFalse(guard.sample(PreviewProgress(b, i, 1)))
+        for (i in 9L..11L) assertFalse(guard.sample(PreviewProgress(b, i, 1)))
+        for (i in 12L..20L) assertFalse(guard.sample(PreviewProgress(b, i, i)))
+    }
+
     @Test
     fun detachHidesPreviewWithoutReplacingSlotAndRegisterAppliesKindViewport() {
         val host = PreviewHostState()

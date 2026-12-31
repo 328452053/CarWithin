@@ -1487,6 +1487,8 @@ class ProjectionService : Service() {
         releaseForegroundIfIdle()
     }
 
+    internal fun previewProgress() = source?.previewProgress()
+
     internal fun attachPreview(surface: Surface) {
         previewSurface = surface
         source?.let { session ->
@@ -1833,7 +1835,9 @@ class ProjectionService : Service() {
         private var sps: ByteArray? = null
         private var pps: ByteArray? = null
         @Volatile private var initialized = false
-        private var received = 0L
+        private val previewToken = Any()
+        @Volatile private var received = 0L
+        fun previewProgress() = PreviewProgress(previewToken, received, surfaceDecoder.framesRendered)
         private var lastReceived = 0L
         private var lastRendered = 0L
         @Volatile

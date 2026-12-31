@@ -149,3 +149,29 @@ fun PreviewSlotBox(
 
 internal const val PREVIEW_OFFSCREEN_OFFSET = -10_000
 internal val PreviewDefaultRadius = 0.dp
+
+internal data class PreviewProgress(val session: Any, val received: Long, val rendered: Long)
+
+/** Only recover a visible, starved preview. Leave the transport and instrument decoder alone. */
+internal class PreviewStallGuard {
+    private var previous: PreviewProgress? = null
+    private var stalled = 0
+    private var retried = false
+
+    fun sample(next: PreviewProgress?): Boolean {
+        val last = previous
+        previous = next
+        if (next == null || last == null || last.session !== next.session || next.rendered != last.rendered) {
+            retried = false
+            stalled = 0
+            return false
+        }
+        if (next.received <= last.received || retried) {
+            stalled = 0
+            return false
+        }
+        if (++stalled < 3) return false
+        retried = true
+        return true
+    }
+}
