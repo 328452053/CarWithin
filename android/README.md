@@ -40,7 +40,7 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 - 无极 SR250GT 二代 Pro 7 寸可停播后在「设置 → 显示区域」选择「避让左侧和底部指示灯」并应用。按实车需要微调边距，原车告警继续显示。「恢复默认」可还原。
 - 高德完整地图增加独立百度 CarLife+ 显示屏识别。系统未开放显示屏或限制其他应用启动时，诊断日志会提示原因。
 
-- 春风 800MT-X 单独记忆画布分辨率。停播后在「设置 → 导航 → 画布分辨率」可试用 448×736 原生竖屏。默认仍为 672×1104 流畅档。若组件不支持原生尺寸或文字显示不合适，可切回流畅档。
+- 春风 800MT-X 单独记忆画布分辨率。停播后在「设置 → 画面与布局 → 画布分辨率」可试用 448×736 原生竖屏。默认仍为 672×1104 流畅档。若组件不支持原生尺寸或文字显示不合适，可切回流畅档。
 - 开启高德完整地图后，首页按钮下方会提示查找进度或无法跨屏启动的原因。
 
 ## 导入预设与分享日志
@@ -60,7 +60,7 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 
 ## 下载与安装
 
-当前公开版本为 **1.5.0（构建 17）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。此前在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.4.1.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.5.0)
+当前公开版本为 **1.5.0（构建 17）**。下载 APK 后在手机上打开并按系统提示安装。最低安装目标为 Android 8.0（API 26）。同机 CarLife 可使用 OPPO Car+、小米 CarWith、vivo Jovi InCar 或独立百度 CarLife+。此前在 Redmi K30 5G（Android 13）搭配独立百度 CarLife+ 8.9.5 和普通九号五寸仪表验证出画、音乐有声和停止后恢复。其他宿主与机型组合请按实际设备验证。 [下载 APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0.apk) · [发布说明](https://github.com/xmz28/CarWithin/releases/tag/android-v1.5.0)
 
 荣耀或华为手机退到后台或息屏后若画面停止刷新，可点首页的设置说明，在系统「应用启动管理」里为 CarWithin 和车联组件分别开启「允许后台活动」。
 
@@ -231,7 +231,7 @@ BMS 继续仅读取数据。1.0.10 完善部分设备的保护、告警及 MOS �
 
 ## 从源码构建
 
-复现公开 APK 时，从 `android-v1.5.0` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.5.0/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.4.1-source.zip)
+复现公开 APK 时，从 `android-v1.5.0` 标签取得源码，再用 Android Studio 打开其中的 `android/`。需要 JDK 21 和 Android SDK 37。首次构建由 Gradle Wrapper 下载对应版本和依赖。 [对应源码](https://github.com/xmz28/CarWithin/tree/android-v1.5.0/android) · [源码 ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0-source.zip)
 
 ```powershell
 .\gradlew.bat testDebugUnitTest lintDebug assembleDebug

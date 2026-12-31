@@ -40,12 +40,12 @@ CarWithin receives the system CarLife interface on the same Android phone and pr
 - On the Voge SR250GT 2nd Gen Pro 7-inch preset, stop projection and open Settings → Display area to reserve space for dashboard icons at the left and bottom. Adjust the margins or restore defaults as needed. Vehicle warnings remain visible.
 - AMap now recognizes the standalone Baidu CarLife+ presentation display when Android makes it accessible. Check diagnostics for display visibility and app launch restrictions.
 
-- The CFMOTO 800MT-X remembers its own canvas size. Stop projection to try the native 448×736 portrait option under Settings → Navigation → Canvas resolution. Switch back to the default 672×1104 Smooth option if the host rejects the size or text is difficult to read.
+- The CFMOTO 800MT-X remembers its own canvas size. Stop projection to try the native 448×736 portrait option under Settings → Picture and layout → Canvas resolution. Switch back to the default 672×1104 Smooth option if the host rejects the size or text is difficult to read.
 - When full AMap is enabled, the home screen shows progress and explains why the map could not launch on the dashboard display.
 
 ## Importing presets and sharing logs
 
-Stop projection and open Settings → Vehicle presets. Import a file or GitHub link, scan a QR code or select an image. Check the source before saving. Select the dashboard hotspot and follow the password hint if provided. Confirm the network in Android. Open Diagnostics to copy recent messages or export retained logs. Review device details before sharing.
+Stop projection and open Projection target → Import and manage presets. Import a file or GitHub link, scan a QR code or select an image. Check the source before saving. Select the dashboard hotspot and follow the password hint if provided. Confirm the network in Android. Open Diagnostics to copy recent messages or export retained logs. Review device details before sharing.
 
 ## Changes in 1.3.0
 
@@ -58,7 +58,7 @@ Stop projection and open Settings → Vehicle presets. Import a file or GitHub l
 
 ## Download and install
 
-The current public version is **1.5.0 (build 17)**. Download and open the APK, then follow the Android installation prompts. The minimum installation target is Android 8.0 (API 26). Same-phone CarLife can use OPPO Car+, Xiaomi CarWith, vivo Jovi InCar, or standalone Baidu CarLife+. Projection, music playback, and restart recovery were previously tested with a Redmi K30 5G on Android 13, standalone Baidu CarLife+ 8.9.5, and a standard 5-inch Ninebot dashboard. Other combinations require device testing. [Download the APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.4.1.apk) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.5.0)
+The current public version is **1.5.0 (build 17)**. Download and open the APK, then follow the Android installation prompts. The minimum installation target is Android 8.0 (API 26). Same-phone CarLife can use OPPO Car+, Xiaomi CarWith, vivo Jovi InCar, or standalone Baidu CarLife+. Projection, music playback, and restart recovery were previously tested with a Redmi K30 5G on Android 13, standalone Baidu CarLife+ 8.9.5, and a standard 5-inch Ninebot dashboard. Other combinations require device testing. [Download the APK](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0.apk) · [Release notes](https://github.com/xmz28/CarWithin/releases/tag/android-v1.5.0)
 
 On Huawei or HONOR phones, if the dashboard stops refreshing with the app in the background or the screen off, open the instructions on the home screen. In App launch settings, allow background activity for CarWithin and the CarLife host.
 
@@ -66,7 +66,7 @@ On the HONOR 50 running MagicOS 8.0, the development build worked with HONOR Car
 
 If a public version is installed, open Settings → About → Check for updates or install this APK over it. The app checks both standalone Android releases and shared releases with Android update metadata. Download and install verifies the package before Android asks for confirmation. Quark downloads open externally.
 
-Use **Settings → Feedback** to report your phone, CarLife host, dashboard firmware and test results.
+Use **Settings → Feedback and diagnostics** to report your phone, CarLife host, dashboard firmware and test results.
 
 ## Quick start
 
@@ -186,7 +186,7 @@ In Settings → Battery & BMS, scan for a device, configure the battery card, or
 
 ## Build from source
 
-To reproduce the public APK, get the source from the `android-v1.5.0` tag and open its `android/` directory in Android Studio with JDK 21 and Android SDK 37. On the first build, the Gradle Wrapper downloads its configured Gradle version and dependencies. [Tagged source](https://github.com/xmz28/CarWithin/tree/android-v1.5.0/android) · [Source ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.4.1-source.zip)
+To reproduce the public APK, get the source from the `android-v1.5.0` tag and open its `android/` directory in Android Studio with JDK 21 and Android SDK 37. On the first build, the Gradle Wrapper downloads its configured Gradle version and dependencies. [Tagged source](https://github.com/xmz28/CarWithin/tree/android-v1.5.0/android) · [Source ZIP](https://github.com/xmz28/CarWithin/releases/download/android-v1.5.0/CarWithin-Android-1.5.0-source.zip)
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug assembleDebug
