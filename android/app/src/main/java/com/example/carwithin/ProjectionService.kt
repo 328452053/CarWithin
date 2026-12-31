@@ -1836,6 +1836,7 @@ class ProjectionService : Service() {
         private var received = 0L
         private var lastReceived = 0L
         private var lastRendered = 0L
+        @Volatile
         private var lastRequested = 0L
         private var width = requestedWidth
         private var height = requestedHeight
@@ -1977,7 +1978,10 @@ class ProjectionService : Service() {
         }
 
         fun requestFrame() {
-            if (!link.isClosed) link.requestKeyframe()
+            if (!link.isClosed) {
+                lastRequested = SystemClock.elapsedRealtime()
+                link.requestKeyframe()
+            }
         }
 
         @Synchronized
@@ -2031,7 +2035,7 @@ class ProjectionService : Service() {
             lastRendered = rendered
             android.util.Log.i("CarWithinPreview", description + " · 解码输入丢帧 " + surfaceDecoder.dropped)
             dispatch { mutableState.update { it.copy(source = description, width = actualWidth, height = actualHeight) } }
-            if (surfaceDecoder.needsKeyFrame && now - lastRequested >= 3000) {
+            if (surfaceDecoder.needsKeyFrame && now - lastRequested >= 1000) {
                 lastRequested = now
                 receiver.execute { requestFrame() }
             }
